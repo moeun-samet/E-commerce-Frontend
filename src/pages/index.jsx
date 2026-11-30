@@ -54,9 +54,113 @@ import {
   UserPlus,
   UserCheck,
   Key,
+  ChevronDown,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from "lucide-react";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "https://e-commerce-backend-153p.onrender.com/api/v1";
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
+
+const NAV_TAB_LABELS = {
+  dispatcher: "Dispatch Board",
+  pos: "Point of Sale",
+  kds: "Kitchen Display",
+  riders: "Riders & Fleet",
+  products: "Products & Stock",
+  categories: "Categories",
+  branches: "Store Branches",
+  coupons: "Discounts & Coupons",
+  customers: "Customer CRM",
+  users: "Staff & Users",
+  analytics: "Sales & Analytics",
+  store_settings: "Store Settings",
+  profile: "Admin Profile",
+};
+
+const STAFF_ROLE_PRESETS = {
+  admin: {
+    label: "Administrator",
+    shortAccess: "Full system and staff control",
+    description: "Full access to the dashboard, staff accounts, and sensitive actions.",
+    permissions: [
+      "Use all dashboard modules and manage staff roles",
+      "Create and update products, categories, and branches",
+      "Delete catalog records and manage system settings",
+    ],
+  },
+  cashier: {
+    label: "Cashier",
+    shortAccess: "POS, orders, stock, and dispatch",
+    description: "Daily store operations without staff administration.",
+    permissions: [
+      "Use POS, kitchen, orders, dispatch, CRM, and reports",
+      "Create and update products, categories, and branches",
+      "Cannot manage staff accounts or permanently delete catalog records",
+    ],
+  },
+  driver: {
+    label: "Driver",
+    shortAccess: "Assigned deliveries only",
+    description: "Delivery access through the driver app; no admin dashboard access.",
+    permissions: [
+      "View assigned active deliveries",
+      "Update location for an assigned delivery",
+      "Cannot access POS, stock, or staff administration",
+    ],
+  },
+  customer: {
+    label: "Customer",
+    shortAccess: "Mobile app and own orders",
+    description: "Customer access is limited to their own shopping and orders.",
+    permissions: [
+      "Browse products and place orders in the mobile app",
+      "View personal order history and delivery tracking",
+      "Cannot access staff or store-management tools",
+    ],
+  },
+};
+
+const STAFF_ROLE_OPTIONS = [
+  { value: "cashier", label: "Cashier (បេឡា / POS & daily operations)" },
+  { value: "driver", label: "Driver (អ្នកដឹកជញ្ជូន / assigned deliveries)" },
+  { value: "admin", label: "Administrator (អ្នកគ្រប់គ្រង / full access)" },
+  { value: "customer", label: "Customer (អតិថិជន / mobile app)" },
+];
+
+function RolePermissionPreview({ role }) {
+  const preset = STAFF_ROLE_PRESETS[role];
+  if (!preset) return null;
+
+  return (
+    <div
+      aria-live="polite"
+      className="rounded-xl border border-blue-200 bg-blue-50/80 p-3 dark:border-blue-900 dark:bg-blue-950/30"
+    >
+      <div className="flex items-start space-x-2">
+        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
+        <div>
+          <p className="font-bold text-slate-800 dark:text-slate-100">
+            {preset.label} permissions
+          </p>
+          <p className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-300">
+            {preset.description}
+          </p>
+        </div>
+      </div>
+      <ul className="mt-2 space-y-1">
+        {preset.permissions.map((permission) => (
+          <li
+            key={permission}
+            className="flex items-start space-x-1.5 text-[11px] text-slate-600 dark:text-slate-300"
+          >
+            <Check className="mt-0.5 h-3 w-3 shrink-0 text-blue-600 dark:text-blue-400" />
+            <span>{permission}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 export default function AdminDashboard() {
   const router = useRouter();
@@ -65,6 +169,7 @@ export default function AdminDashboard() {
   const [currentUser, setCurrentUser] = useState(null);
   const [authToken, setAuthToken] = useState(null);
   const [authChecked, setAuthChecked] = useState(false);
+  const [realtimeConnected, setRealtimeConnected] = useState(false);
 
   // App Theme
   const [darkMode, setDarkMode] = useState(false);
@@ -72,6 +177,20 @@ export default function AdminDashboard() {
   // Active Navigation Tab: 
   // 'dispatcher' | 'pos' | 'kds' | 'riders' | 'products' | 'categories' | 'branches' | 'coupons' | 'customers' | 'analytics' | 'store_settings' | 'profile'
   const [activeTab, setActiveTab] = useState("dispatcher");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [openNavGroups, setOpenNavGroups] = useState({
+    operations: true,
+    management: true,
+    reports: true,
+    settings: true,
+  });
+
+  const navigateToTab = (tab, group) => {
+    setActiveTab(tab);
+    if (group) {
+      setOpenNavGroups((previous) => ({ ...previous, [group]: true }));
+    }
+  };
 
   // Core Data State
   const [orders, setOrders] = useState([]);
@@ -94,10 +213,10 @@ export default function AdminDashboard() {
 
   // Assign Driver Modal
   const [selectedOrderForDriver, setSelectedOrderForDriver] = useState(null);
+  const [driverOptions, setDriverOptions] = useState([]);
   const [driverForm, setDriverForm] = useState({
-    driver_name: "ពិសិដ្ឋ Express (Piseth Express)",
-    driver_phone: "+855 12 345 678",
-    driver_plate_number: "1AB-8899",
+    driver_user_id: "",
+    driver_plate_number: "",
     estimated_delivery_minutes: 25,
   });
 
@@ -131,20 +250,7 @@ export default function AdminDashboard() {
   // =======================
   // 3. RIDERS & FLEET STATE
   // =======================
-  const [riders, setRiders] = useState([
-    { id: 1, name: "សុខ ពិសិដ្ឋ (Piseth)", phone: "+855 12 345 678", plate: "1AB-8899", status: "AVAILABLE", rating: 4.9, trips: 28 },
-    { id: 2, name: "ចាន់ ដារ៉ា (Dara)", phone: "+855 77 889 900", plate: "1CD-5522", status: "ON_ROUTE", rating: 4.8, trips: 35 },
-    { id: 3, name: "ម៉ៅ វិបុល (Vibol)", phone: "+855 96 112 233", plate: "1EF-7711", status: "AVAILABLE", rating: 5.0, trips: 42 },
-    { id: 4, name: "គង់ សំណាង (Samnang)", phone: "+855 88 445 566", plate: "1GH-3344", status: "OFFLINE", rating: 4.7, trips: 19 },
-  ]);
   const [riderSearchQuery, setRiderSearchQuery] = useState("");
-  const [showAddRiderModal, setShowAddRiderModal] = useState(false);
-  const [newRider, setNewRider] = useState({
-    name: "",
-    phone: "+855 ",
-    plate: "",
-    status: "AVAILABLE",
-  });
 
   // =======================
   // 4. COUPONS & PROMO STATE
@@ -335,8 +441,8 @@ export default function AdminDashboard() {
 
       try {
         const res = await fetch(url, { ...options, headers });
-        if (res.status === 401 || res.status === 403) {
-          console.warn("Session expired or unauthorized. Redirecting to login.");
+        if (res.status === 401) {
+          console.warn("Session expired. Redirecting to login.");
           handleLogout();
           return null;
         }
@@ -417,7 +523,7 @@ export default function AdminDashboard() {
 
   const fetchProducts = useCallback(async () => {
     try {
-      const res = await fetch(`${API_BASE}/products`);
+      const res = await authFetch(`${API_BASE}/products/admin/all`);
       if (res && res.ok) {
         const data = await res.json();
         setProducts(data);
@@ -425,7 +531,7 @@ export default function AdminDashboard() {
     } catch (err) {
       console.log("Error loading products:", err);
     }
-  }, []);
+  }, [authFetch]);
 
   const fetchCategories = useCallback(async () => {
     try {
@@ -455,6 +561,7 @@ export default function AdminDashboard() {
   }, []);
 
   const fetchUsers = useCallback(async () => {
+    if (currentUser?.role !== "admin") return;
     try {
       const res = await authFetch(`${API_BASE}/auth/users`);
       if (res && res.ok) {
@@ -464,23 +571,80 @@ export default function AdminDashboard() {
     } catch (err) {
       console.log("Error loading users:", err);
     }
+  }, [authFetch, currentUser?.role]);
+
+  const fetchDrivers = useCallback(async () => {
+    const res = await authFetch(`${API_BASE}/orders/drivers`);
+    if (res && res.ok) {
+      setDriverOptions(await res.json());
+    }
   }, [authFetch]);
 
-  // 3. Polling for Live Orders every 10s
+  // Subscribe to server events and keep a slower refresh as a reconnect fallback.
   useEffect(() => {
     if (!authChecked || !authToken) return;
 
+    setRealtimeConnected(false);
     fetchOrders();
     fetchProducts();
     fetchCategories();
     fetchBranches();
     fetchUsers();
+    fetchDrivers();
 
-    const interval = setInterval(() => {
+    let stopped = false;
+    let socket;
+    let reconnectTimer;
+    const connect = () => {
+      if (stopped) return;
+      const wsBase = API_BASE.replace(/^http/, "ws");
+      socket = new WebSocket(`${wsBase}/orders/ws/admin`);
+      socket.onopen = () => {
+        socket.send(JSON.stringify({ type: "auth", token: authToken }));
+      };
+      socket.onmessage = (message) => {
+        try {
+          const event = JSON.parse(message.data);
+          if (event.type === "connected") {
+            setRealtimeConnected(true);
+            return;
+          }
+          if (event.type?.startsWith("order.")) {
+            fetchOrders();
+            fetchDrivers();
+          }
+          if (event.type === "driver.location") fetchOrders();
+          if (
+            event.type?.startsWith("product.") ||
+            event.type === "inventory.updated"
+          ) {
+            fetchProducts();
+          }
+        } catch (error) {
+          console.error("Invalid real-time event received:", error);
+        }
+      };
+      socket.onclose = () => {
+        if (!stopped) {
+          setRealtimeConnected(false);
+          reconnectTimer = setTimeout(connect, 5000);
+        }
+      };
+      socket.onerror = () => socket.close();
+    };
+    connect();
+
+    const fallbackInterval = setInterval(() => {
       fetchOrders();
-    }, 10000);
-    return () => clearInterval(interval);
-  }, [authChecked, authToken, fetchOrders, fetchProducts, fetchCategories, fetchBranches, fetchUsers]);
+      fetchDrivers();
+    }, 30000);
+    return () => {
+      stopped = true;
+      clearInterval(fallbackInterval);
+      clearTimeout(reconnectTimer);
+      socket?.close();
+    };
+  }, [authChecked, authToken, fetchOrders, fetchProducts, fetchCategories, fetchBranches, fetchUsers, fetchDrivers]);
 
   // Theme Toggle
   const toggleTheme = () => {
@@ -511,9 +675,22 @@ export default function AdminDashboard() {
   };
 
   // Driver Assignment Save
+  const openDriverAssignment = (order) => {
+    setDriverForm({
+      driver_user_id: "",
+      driver_plate_number: order.driver_plate_number || "",
+      estimated_delivery_minutes: order.estimated_delivery_minutes || 25,
+    });
+    setSelectedOrderForDriver(order);
+  };
+
   const handleAssignDriver = async (e) => {
     e.preventDefault();
     if (!selectedOrderForDriver) return;
+    if (!driverForm.driver_user_id) {
+      showToast("Choose an active driver before dispatching", "error");
+      return;
+    }
 
     const res = await authFetch(
       `${API_BASE}/orders/${selectedOrderForDriver.id}/status`,
@@ -522,9 +699,9 @@ export default function AdminDashboard() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           status: "OUT_FOR_DELIVERY",
-          driver_name: driverForm.driver_name,
-          driver_phone: driverForm.driver_phone,
-          driver_plate_number: driverForm.driver_plate_number,
+          driver_user_id: Number(driverForm.driver_user_id),
+          driver_plate_number: driverForm.driver_plate_number || null,
+          estimated_delivery_minutes: Number(driverForm.estimated_delivery_minutes),
         }),
       }
     );
@@ -533,10 +710,10 @@ export default function AdminDashboard() {
       showToast(`Rider assigned to Order #${selectedOrderForDriver.id}`, "success");
       setSelectedOrderForDriver(null);
       fetchOrders();
-    } else {
-      await updateOrderStatus(selectedOrderForDriver.id, "OUT_FOR_DELIVERY");
-      setSelectedOrderForDriver(null);
-      fetchOrders();
+      fetchDrivers();
+    } else if (res) {
+      const error = await res.json().catch(() => ({}));
+      showToast(error.detail || "Unable to assign this driver", "error");
     }
   };
 
@@ -1025,40 +1202,6 @@ export default function AdminDashboard() {
   };
 
   // ============================================
-  // RIDERS & FLEET HANDLERS
-  // ============================================
-  const handleCreateRider = (e) => {
-    e.preventDefault();
-    if (!newRider.name.trim()) return;
-    const riderObj = {
-      id: Date.now(),
-      name: newRider.name.trim(),
-      phone: newRider.phone.trim(),
-      plate: newRider.plate.trim() || "1XX-0000",
-      status: newRider.status || "AVAILABLE",
-      rating: 5.0,
-      trips: 0,
-    };
-    setRiders((prev) => [riderObj, ...prev]);
-    setShowAddRiderModal(false);
-    setNewRider({ name: "", phone: "+855 ", plate: "", status: "AVAILABLE" });
-    showToast(`Rider "${riderObj.name}" added to fleet!`, "success");
-  };
-
-  const handleDeleteRider = (riderId, riderName) => {
-    if (!window.confirm(`Delete rider "${riderName}"?`)) return;
-    setRiders((prev) => prev.filter((r) => r.id !== riderId));
-    showToast(`Rider "${riderName}" removed`, "success");
-  };
-
-  const handleUpdateRiderStatus = (riderId, newStatus) => {
-    setRiders((prev) =>
-      prev.map((r) => (r.id === riderId ? { ...r, status: newStatus } : r))
-    );
-    showToast("Rider status updated", "info");
-  };
-
-  // ============================================
   // COUPONS HANDLERS
   // ============================================
   const handleToggleCoupon = (couponId) => {
@@ -1234,15 +1377,15 @@ export default function AdminDashboard() {
 
   // Filtered Riders
   const filteredRiders = useMemo(() => {
-    if (!riderSearchQuery) return riders;
+    if (!riderSearchQuery) return driverOptions;
     const q = riderSearchQuery.toLowerCase().trim();
-    return (Array.isArray(riders) ? riders : []).filter(
+    return driverOptions.filter(
       (r) =>
-        r.name.toLowerCase().includes(q) ||
-        r.phone.includes(q) ||
-        r.plate.toLowerCase().includes(q)
+        (r.full_name || "").toLowerCase().includes(q) ||
+        r.email.toLowerCase().includes(q) ||
+        (r.phone || "").includes(q)
     );
-  }, [riders, riderSearchQuery]);
+  }, [driverOptions, riderSearchQuery]);
 
   // KDS Tickets (Sorted active orders: Pending, Confirmed, Preparing)
   const kdsTickets = useMemo(() => {
@@ -1526,45 +1669,82 @@ export default function AdminDashboard() {
       )}
 
       {/* Top Enterprise Header */}
-      <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-6 py-3.5 flex items-center justify-between sticky top-0 z-30 shadow-sm">
-        <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-blue-500/20">
-            <ShieldCheck className="w-6 h-6" />
+      <header className="relative sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-slate-200/80 bg-white/95 px-3 py-2.5 shadow-sm backdrop-blur-xl dark:border-slate-800/80 dark:bg-slate-950/90 sm:px-5 lg:px-7">
+        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-blue-500/60 to-transparent" />
+        <div className="flex min-w-0 items-center space-x-2 sm:space-x-3">
+          <button
+            type="button"
+            aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
+            className={`hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-all duration-200 md:flex ${
+              sidebarCollapsed
+                ? "border-blue-200 bg-blue-50 text-blue-700 shadow-sm dark:border-blue-900 dark:bg-blue-950/60 dark:text-blue-300"
+                : "border-slate-200 bg-slate-50 text-slate-600 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-blue-700 dark:hover:bg-blue-950/50"
+            }`}
+          >
+            {sidebarCollapsed ? (
+              <PanelLeftOpen className="h-4 w-4" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" />
+            )}
+          </button>
+          <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 via-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-600/20 ring-1 ring-white/20 sm:h-11 sm:w-11">
+            <ShieldCheck className="h-5 w-5 sm:h-6 sm:w-6" />
           </div>
-          <div>
-            <div className="flex items-center space-x-2">
-              <h1 className="text-base font-bold tracking-tight text-slate-900 dark:text-white">
-                Omni POS & Delivery Enterprise
+          <div className="min-w-0">
+            <div className="flex min-w-0 items-center gap-2">
+              <h1 className="truncate text-sm font-bold tracking-tight text-slate-900 dark:text-white sm:text-base">
+                <span className="sm:hidden">Omni POS</span>
+                <span className="hidden sm:inline">Omni POS & Delivery Enterprise</span>
               </h1>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+              <span className="hidden shrink-0 rounded-full border border-blue-200/80 bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-700 dark:border-blue-900 dark:bg-blue-950/70 dark:text-blue-300 md:inline">
                 v2.5 Pro
               </span>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Neon Cloud PostgreSQL • Cloudinary CDN • Multi-Branch Ready
+            <p className="hidden truncate text-[11px] text-slate-500 dark:text-slate-400 md:block">
+              PostgreSQL • Optional Cloudinary • Multi-Branch Ready
             </p>
           </div>
         </div>
 
-        <div className="flex items-center space-x-3">
-          <div className="hidden sm:flex items-center space-x-2 px-3 py-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-semibold">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>Connected (Live 10s)</span>
+        <div className="hidden min-w-0 items-center gap-2 xl:flex">
+          <LayoutGrid className="h-4 w-4 text-blue-500" />
+          <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
+            Workspace
+          </span>
+          <span className="h-4 w-px bg-slate-200 dark:bg-slate-700" />
+          <span className="truncate text-xs font-semibold text-slate-700 dark:text-slate-200">
+            {NAV_TAB_LABELS[activeTab] || "Dashboard"}
+          </span>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+          <div aria-live="polite" className={`hidden items-center gap-2 rounded-full border px-3 py-2 text-[11px] font-semibold lg:flex ${
+            realtimeConnected
+              ? "border-emerald-200 bg-emerald-50/80 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300"
+              : "border-amber-200 bg-amber-50/80 text-amber-700 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-300"
+          }`}>
+            <span className={`w-2 h-2 rounded-full ${
+              realtimeConnected ? "bg-emerald-500 animate-pulse" : "bg-amber-500"
+            }`} />
+            <span>{realtimeConnected ? "Live updates" : "Reconnecting…"}</span>
           </div>
 
           <button
             onClick={toggleTheme}
             title={darkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
-            className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:border-amber-300 hover:bg-amber-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-amber-900 dark:hover:bg-amber-950/40"
           >
             {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-600" />}
           </button>
 
           <button
-            onClick={() => setActiveTab("profile")}
-            className="flex items-center space-x-2.5 pl-2 pr-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/80 hover:border-blue-400 transition"
+            onClick={() => navigateToTab("profile", "settings")}
+            title="Open admin profile"
+            className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white py-1.5 pl-1.5 pr-2 shadow-sm transition hover:border-blue-300 hover:bg-blue-50/70 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-blue-800 dark:hover:bg-blue-950/40 sm:pr-3"
           >
-            <div className="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-xs uppercase overflow-hidden">
+            <div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 text-xs font-bold uppercase text-white ring-2 ring-slate-100 dark:ring-slate-700">
               {currentUser?.avatar_url ? (
                 <img src={currentUser.avatar_url} alt="User" className="w-full h-full object-cover" />
               ) : (
@@ -1584,25 +1764,94 @@ export default function AdminDashboard() {
           <button
             onClick={handleLogout}
             title="Sign Out"
-            className="p-2 rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/60 transition"
+            aria-label="Sign out"
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-600 transition hover:border-rose-300 hover:bg-rose-100 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-400 dark:hover:bg-rose-900/60"
           >
             <LogOut className="w-4 h-4" />
           </button>
         </div>
       </header>
 
+      <nav
+        aria-label="Dashboard navigation"
+        className="flex md:hidden gap-1.5 overflow-x-auto border-b border-slate-200 bg-gradient-to-b from-white to-slate-50 px-3 py-2.5 shadow-sm dark:border-slate-800 dark:from-slate-900 dark:to-slate-950"
+      >
+        {[
+          { key: "dispatcher", label: "Orders", icon: Truck },
+          { key: "pos", label: "POS", icon: Monitor },
+          { key: "kds", label: "Kitchen", icon: Utensils },
+          { key: "riders", label: "Riders", icon: Bike },
+          { key: "products", label: "Products", icon: Package },
+          { key: "categories", label: "Categories", icon: Layers },
+          { key: "branches", label: "Branches", icon: Store },
+          { key: "coupons", label: "Coupons", icon: Ticket },
+          { key: "customers", label: "Customers", icon: Users },
+          { key: "analytics", label: "Reports", icon: BarChart3 },
+          { key: "store_settings", label: "Settings", icon: Settings },
+          ...(currentUser?.role === "admin"
+            ? [{ key: "users", label: "Staff", icon: UserCheck }]
+            : []),
+        ].map(({ key, label, icon: Icon }) => (
+          <button
+            key={key}
+            type="button"
+            aria-current={activeTab === key ? "page" : undefined}
+            onClick={() =>
+              navigateToTab(
+                key,
+                ["dispatcher", "pos", "kds", "riders", "products"].includes(key)
+                  ? "operations"
+                  : ["categories", "branches", "coupons", "customers", "users"].includes(key)
+                    ? "management"
+                    : ["analytics"].includes(key)
+                      ? "reports"
+                      : "settings",
+              )
+            }
+            className={`flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-2 text-[11px] font-semibold transition-all ${
+              activeTab === key
+                ? "border-blue-600 bg-blue-600 text-white shadow-md shadow-blue-600/20"
+                : "border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-blue-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-blue-800 dark:hover:bg-blue-950/40"
+            }`}
+          >
+            <Icon className="h-4 w-4" />
+            <span>{label}</span>
+          </button>
+        ))}
+      </nav>
+
       {/* Main Workspace */}
-      <div className="flex flex-1 overflow-hidden">
+      <div className="flex min-w-0 flex-1 overflow-hidden">
         {/* Modern Sidebar */}
-        <aside className="w-64 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 p-4 flex flex-col justify-between flex-shrink-0 overflow-y-auto">
-          <div className="space-y-1.5">
+        <aside
+          data-collapsed={sidebarCollapsed}
+          className={`hidden md:flex ${
+            sidebarCollapsed ? "w-[76px] px-3" : "w-64 px-4"
+          } bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 py-4 flex-col justify-between flex-shrink-0 overflow-y-auto transition-[width,padding] duration-200`}
+        >
+          <div className="space-y-1">
             {/* OPERATIONS */}
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-3 py-1">
-              Operations
-            </p>
+            <details
+              open={openNavGroups.operations}
+              onToggle={(event) => {
+                const isOpen = event.currentTarget.open;
+                setOpenNavGroups((previous) => ({
+                  ...previous,
+                  operations: isOpen,
+                }));
+              }}
+              className="sidebar-nav-group"
+            >
+              <summary className="sidebar-group-heading" title="Operations">
+                <Truck className="h-4 w-4 shrink-0 text-blue-500" />
+                <span>Operations</span>
+                <ChevronDown className="sidebar-chevron ml-auto h-3.5 w-3.5 shrink-0 transition-transform" />
+              </summary>
+              <div className="space-y-1 pt-1.5">
 
             <button
-              onClick={() => setActiveTab("dispatcher")}
+              title="Dispatcher"
+              onClick={() => navigateToTab("dispatcher", "operations")}
               className={`w-full flex items-center space-x-3 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
                 activeTab === "dispatcher"
                   ? "bg-blue-600 text-white shadow-md shadow-blue-500/25"
@@ -1610,7 +1859,7 @@ export default function AdminDashboard() {
               }`}
             >
               <Truck className="w-4 h-4" />
-              <span>Dispatcher</span>
+              <span className="sidebar-label">Dispatcher</span>
               {orders.length > 0 && (
                 <span className={`ml-auto text-[10px] px-1.5 py-0.5 rounded-full font-bold ${activeTab === "dispatcher" ? "bg-white/20 text-white" : "bg-blue-100 dark:bg-blue-950 text-blue-600 dark:text-blue-300"}`}>
                   {orders.length}
@@ -1619,7 +1868,8 @@ export default function AdminDashboard() {
             </button>
 
             <button
-              onClick={() => setActiveTab("pos")}
+              title="In-Store POS Terminal"
+              onClick={() => navigateToTab("pos", "operations")}
               className={`w-full flex items-center space-x-3 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
                 activeTab === "pos"
                   ? "bg-blue-600 text-white shadow-md shadow-blue-500/25"
@@ -1627,14 +1877,15 @@ export default function AdminDashboard() {
               }`}
             >
               <Monitor className="w-4 h-4" />
-              <span>In-Store POS Terminal</span>
-              <span className="ml-auto text-[9px] px-1.5 py-0.2 rounded font-bold uppercase bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+              <span className="sidebar-label">In-Store POS Terminal</span>
+              <span className="sidebar-badge ml-auto text-[9px] px-1.5 py-0.2 rounded font-bold uppercase bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
                 POS
               </span>
             </button>
 
             <button
-              onClick={() => setActiveTab("kds")}
+              title="Kitchen Display"
+              onClick={() => navigateToTab("kds", "operations")}
               className={`w-full flex items-center space-x-3 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
                 activeTab === "kds"
                   ? "bg-blue-600 text-white shadow-md shadow-blue-500/25"
@@ -1642,7 +1893,7 @@ export default function AdminDashboard() {
               }`}
             >
               <Flame className="w-4 h-4 text-amber-500" />
-              <span>Kitchen Display (KDS)</span>
+              <span className="sidebar-label">Kitchen Display (KDS)</span>
               {kdsTickets.length > 0 && (
                 <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded-full font-bold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
                   {kdsTickets.length}
@@ -1651,7 +1902,8 @@ export default function AdminDashboard() {
             </button>
 
             <button
-              onClick={() => setActiveTab("riders")}
+              title="Riders & Fleet"
+              onClick={() => navigateToTab("riders", "operations")}
               className={`w-full flex items-center space-x-3 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
                 activeTab === "riders"
                   ? "bg-blue-600 text-white shadow-md shadow-blue-500/25"
@@ -1659,12 +1911,13 @@ export default function AdminDashboard() {
               }`}
             >
               <Bike className="w-4 h-4 text-indigo-500" />
-              <span>Riders & Fleet</span>
-              <span className="ml-auto text-xs text-slate-400 font-semibold">{riders.length}</span>
+              <span className="sidebar-label">Riders & Fleet</span>
+              <span className="sidebar-badge ml-auto text-xs text-slate-400 font-semibold">{driverOptions.length}</span>
             </button>
 
             <button
-              onClick={() => setActiveTab("products")}
+              title="Products & Stock"
+              onClick={() => navigateToTab("products", "operations")}
               className={`w-full flex items-center space-x-3 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
                 activeTab === "products"
                   ? "bg-blue-600 text-white shadow-md shadow-blue-500/25"
@@ -1672,17 +1925,34 @@ export default function AdminDashboard() {
               }`}
             >
               <Package className="w-4 h-4" />
-              <span>Products & Stock</span>
-              <span className="ml-auto text-xs text-slate-400 font-semibold">{products.length}</span>
+              <span className="sidebar-label">Products & Stock</span>
+              <span className="sidebar-badge ml-auto text-xs text-slate-400 font-semibold">{products.length}</span>
             </button>
+              </div>
+            </details>
 
             {/* MANAGEMENT */}
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-3 pt-3 pb-1">
-              Management
-            </p>
+            <details
+              open={openNavGroups.management}
+              onToggle={(event) => {
+                const isOpen = event.currentTarget.open;
+                setOpenNavGroups((previous) => ({
+                  ...previous,
+                  management: isOpen,
+                }));
+              }}
+              className="sidebar-nav-group"
+            >
+              <summary className="sidebar-group-heading" title="Management">
+                <Layers className="h-4 w-4 shrink-0 text-indigo-500" />
+                <span>Management</span>
+                <ChevronDown className="sidebar-chevron ml-auto h-3.5 w-3.5 shrink-0 transition-transform" />
+              </summary>
+              <div className="space-y-1 pt-1.5">
 
             <button
-              onClick={() => setActiveTab("categories")}
+              title="Categories"
+              onClick={() => navigateToTab("categories", "management")}
               className={`w-full flex items-center space-x-3 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
                 activeTab === "categories"
                   ? "bg-blue-600 text-white shadow-md shadow-blue-500/25"
@@ -1690,12 +1960,13 @@ export default function AdminDashboard() {
               }`}
             >
               <Layers className="w-4 h-4" />
-              <span>Categories</span>
-              <span className="ml-auto text-xs text-slate-400 font-semibold">{categories.length}</span>
+              <span className="sidebar-label">Categories</span>
+              <span className="sidebar-badge ml-auto text-xs text-slate-400 font-semibold">{categories.length}</span>
             </button>
 
             <button
-              onClick={() => setActiveTab("branches")}
+              title="Store Branches"
+              onClick={() => navigateToTab("branches", "management")}
               className={`w-full flex items-center space-x-3 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
                 activeTab === "branches"
                   ? "bg-blue-600 text-white shadow-md shadow-blue-500/25"
@@ -1703,12 +1974,13 @@ export default function AdminDashboard() {
               }`}
             >
               <Store className="w-4 h-4" />
-              <span>Store Branches</span>
-              <span className="ml-auto text-xs text-slate-400 font-semibold">{branches.length}</span>
+              <span className="sidebar-label">Store Branches</span>
+              <span className="sidebar-badge ml-auto text-xs text-slate-400 font-semibold">{branches.length}</span>
             </button>
 
             <button
-              onClick={() => setActiveTab("coupons")}
+              title="Discounts & Coupons"
+              onClick={() => navigateToTab("coupons", "management")}
               className={`w-full flex items-center space-x-3 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
                 activeTab === "coupons"
                   ? "bg-blue-600 text-white shadow-md shadow-blue-500/25"
@@ -1716,12 +1988,13 @@ export default function AdminDashboard() {
               }`}
             >
               <Ticket className="w-4 h-4 text-rose-500" />
-              <span>Discounts & Coupons</span>
-              <span className="ml-auto text-xs text-slate-400 font-semibold">{coupons.length}</span>
+              <span className="sidebar-label">Discounts & Coupons</span>
+              <span className="sidebar-badge ml-auto text-xs text-slate-400 font-semibold">{coupons.length}</span>
             </button>
 
             <button
-              onClick={() => setActiveTab("customers")}
+              title="Customers CRM"
+              onClick={() => navigateToTab("customers", "management")}
               className={`w-full flex items-center space-x-3 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
                 activeTab === "customers"
                   ? "bg-blue-600 text-white shadow-md shadow-blue-500/25"
@@ -1729,30 +2002,50 @@ export default function AdminDashboard() {
               }`}
             >
               <Users className="w-4 h-4 text-teal-500" />
-              <span>Customers CRM</span>
-              <span className="ml-auto text-xs text-slate-400 font-semibold">{(customerList || []).length}</span>
+              <span className="sidebar-label">Customers CRM</span>
+              <span className="sidebar-badge ml-auto text-xs text-slate-400 font-semibold">{(customerList || []).length}</span>
             </button>
 
-            <button
-              onClick={() => setActiveTab("users")}
-              className={`w-full flex items-center space-x-3 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
-                activeTab === "users"
-                  ? "bg-blue-600 text-white shadow-md shadow-blue-500/25"
-                  : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-              }`}
-            >
-              <UserCheck className="w-4 h-4 text-indigo-500" />
-              <span>Staff & Users</span>
-              <span className="ml-auto text-xs text-slate-400 font-semibold">{(usersList || []).length}</span>
-            </button>
+            {currentUser?.role === "admin" && (
+              <button
+                title="Staff & Users"
+                onClick={() => navigateToTab("users", "management")}
+                className={`w-full flex items-center space-x-3 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
+                  activeTab === "users"
+                    ? "bg-blue-600 text-white shadow-md shadow-blue-500/25"
+                    : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                }`}
+              >
+                <UserCheck className="w-4 h-4 text-indigo-500" />
+                <span className="sidebar-label">Staff & Users</span>
+                <span className="sidebar-badge ml-auto text-xs text-slate-400 font-semibold">{(usersList || []).length}</span>
+              </button>
+            )}
+              </div>
+            </details>
 
             {/* FINANCE & REPORTS */}
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-3 pt-3 pb-1">
-              Finance & Reports
-            </p>
+            <details
+              open={openNavGroups.reports}
+              onToggle={(event) => {
+                const isOpen = event.currentTarget.open;
+                setOpenNavGroups((previous) => ({
+                  ...previous,
+                  reports: isOpen,
+                }));
+              }}
+              className="sidebar-nav-group"
+            >
+              <summary className="sidebar-group-heading" title="Finance & Reports">
+                <BarChart3 className="h-4 w-4 shrink-0 text-emerald-500" />
+                <span>Finance & Reports</span>
+                <ChevronDown className="sidebar-chevron ml-auto h-3.5 w-3.5 shrink-0 transition-transform" />
+              </summary>
+              <div className="space-y-1 pt-1.5">
 
             <button
-              onClick={() => setActiveTab("analytics")}
+              title="Sales & Analytics"
+              onClick={() => navigateToTab("analytics", "reports")}
               className={`w-full flex items-center space-x-3 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
                 activeTab === "analytics"
                   ? "bg-blue-600 text-white shadow-md shadow-blue-500/25"
@@ -1760,19 +2053,36 @@ export default function AdminDashboard() {
               }`}
             >
               <BarChart3 className="w-4 h-4 text-emerald-500" />
-              <span>Sales & Analytics</span>
-              <span className="ml-auto text-[9px] px-1.5 py-0.2 rounded font-bold uppercase bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+              <span className="sidebar-label">Sales & Analytics</span>
+              <span className="sidebar-badge ml-auto text-[9px] px-1.5 py-0.2 rounded font-bold uppercase bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300">
                 PRO
               </span>
             </button>
+              </div>
+            </details>
 
             {/* SETTINGS */}
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-3 pt-3 pb-1">
-              Settings
-            </p>
+            <details
+              open={openNavGroups.settings}
+              onToggle={(event) => {
+                const isOpen = event.currentTarget.open;
+                setOpenNavGroups((previous) => ({
+                  ...previous,
+                  settings: isOpen,
+                }));
+              }}
+              className="sidebar-nav-group"
+            >
+              <summary className="sidebar-group-heading" title="Settings">
+                <Settings className="h-4 w-4 shrink-0 text-slate-500" />
+                <span>Settings</span>
+                <ChevronDown className="sidebar-chevron ml-auto h-3.5 w-3.5 shrink-0 transition-transform" />
+              </summary>
+              <div className="space-y-1 pt-1.5">
 
             <button
-              onClick={() => setActiveTab("store_settings")}
+              title="Store Settings"
+              onClick={() => navigateToTab("store_settings", "settings")}
               className={`w-full flex items-center space-x-3 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
                 activeTab === "store_settings"
                   ? "bg-blue-600 text-white shadow-md shadow-blue-500/25"
@@ -1780,11 +2090,12 @@ export default function AdminDashboard() {
               }`}
             >
               <Settings className="w-4 h-4" />
-              <span>Store Settings</span>
+              <span className="sidebar-label">Store Settings</span>
             </button>
 
             <button
-              onClick={() => setActiveTab("profile")}
+              title="Admin Profile"
+              onClick={() => navigateToTab("profile", "settings")}
               className={`w-full flex items-center space-x-3 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
                 activeTab === "profile"
                   ? "bg-blue-600 text-white shadow-md shadow-blue-500/25"
@@ -1792,23 +2103,26 @@ export default function AdminDashboard() {
               }`}
             >
               <User className="w-4 h-4" />
-              <span>Admin Profile</span>
+              <span className="sidebar-label">Admin Profile</span>
             </button>
+              </div>
+            </details>
           </div>
 
           <div className="pt-4 mt-4 border-t border-slate-200 dark:border-slate-800">
             <button
+              title="Logout Session"
               onClick={handleLogout}
               className="w-full flex items-center space-x-3 px-3.5 py-2 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition"
             >
               <LogOut className="w-4 h-4" />
-              <span>Logout Session</span>
+              <span className="sidebar-label">Logout Session</span>
             </button>
           </div>
         </aside>
 
         {/* Content Area */}
-        <main className="flex-1 p-6 sm:p-8 overflow-y-auto">
+        <main className="min-w-0 flex-1 p-3 sm:p-5 lg:p-8 overflow-y-auto">
           {/* Top Quick Stats Bar */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
             <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm hover:border-emerald-400 transition">
@@ -2046,10 +2360,20 @@ export default function AdminDashboard() {
                                     <span>{order.driver_name}</span>
                                   </p>
                                   <p className="text-[11px] text-slate-500">{order.driver_plate_number}</p>
+                                  {order.driver_latitude != null && order.driver_longitude != null && (
+                                    <a
+                                      href={`https://www.openstreetmap.org/?mlat=${order.driver_latitude}&mlon=${order.driver_longitude}#map=16/${order.driver_latitude}/${order.driver_longitude}`}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="text-[11px] text-blue-600 hover:underline"
+                                    >
+                                      Live location
+                                    </a>
+                                  )}
                                 </div>
                               ) : (
                                 <button
-                                  onClick={() => setSelectedOrderForDriver(order)}
+                                  onClick={() => openDriverAssignment(order)}
                                   className="px-2.5 py-1 rounded-lg border border-dashed border-blue-400 text-blue-600 dark:text-blue-400 text-[11px] font-semibold hover:bg-blue-50 dark:hover:bg-blue-950/40"
                                 >
                                   + Assign Rider
@@ -2074,7 +2398,7 @@ export default function AdminDashboard() {
                               )}
                               {order.status === "PREPARING" && (
                                 <button
-                                  onClick={() => setSelectedOrderForDriver(order)}
+                                  onClick={() => openDriverAssignment(order)}
                                   className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-[11px] transition"
                                 >
                                   Dispatch Rider
@@ -2091,7 +2415,11 @@ export default function AdminDashboard() {
 
                               <select
                                 value={order.status}
-                                onChange={(e) => updateOrderStatus(order.id, e.target.value)}
+                                onChange={(e) =>
+                                  e.target.value === "OUT_FOR_DELIVERY"
+                                    ? openDriverAssignment(order)
+                                    : updateOrderStatus(order.id, e.target.value)
+                                }
                                 className="px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-[11px] font-semibold focus:outline-none focus:ring-1 focus:ring-blue-500"
                               >
                                 <option value="PENDING">PENDING</option>
@@ -2515,7 +2843,7 @@ export default function AdminDashboard() {
                             </button>
                           ) : (
                             <button
-                              onClick={() => updateOrderStatus(ticket.id, "OUT_FOR_DELIVERY")}
+                              onClick={() => openDriverAssignment(ticket)}
                               className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-md shadow-emerald-500/25 flex items-center space-x-1.5"
                             >
                               <Check className="w-3.5 h-3.5" />
@@ -2544,7 +2872,7 @@ export default function AdminDashboard() {
                     </span>
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    Track delivery motorbikes, live route status, driver ratings, and contact info.
+                    Active driver accounts and current delivery assignments.
                   </p>
                 </div>
 
@@ -2553,24 +2881,30 @@ export default function AdminDashboard() {
                     <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
                     <input
                       type="text"
-                      placeholder="Search rider name, phone, plate..."
+                      placeholder="Search driver name, email, phone..."
                       value={riderSearchQuery}
                       onChange={(e) => setRiderSearchQuery(e.target.value)}
                       className="pl-9 pr-4 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white w-48 sm:w-60"
                     />
                   </div>
 
-                  <button
-                    onClick={() => setShowAddRiderModal(true)}
-                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-xl shadow-md shadow-blue-500/25 flex items-center space-x-2 transition whitespace-nowrap"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>Add New Rider</span>
-                  </button>
+                  {currentUser?.role === "admin" && (
+                    <button
+                      onClick={() => setActiveTab("users")}
+                      className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-xl shadow-md shadow-blue-500/25 flex items-center space-x-2 transition whitespace-nowrap"
+                    >
+                      <Users className="w-4 h-4" />
+                      <span>Manage Driver Accounts</span>
+                    </button>
+                  )}
                 </div>
               </div>
 
-              {/* Rider Cards Grid */}
+              {filteredRiders.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center text-sm text-slate-500">
+                  No active driver accounts found. Admins can create driver accounts in Staff & Users.
+                </div>
+              ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
                 {filteredRiders.map((r) => (
                   <div key={r.id} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm flex flex-col justify-between hover:border-indigo-400 transition">
@@ -2579,56 +2913,39 @@ export default function AdminDashboard() {
                         <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold text-sm">
                           <Bike className="w-5 h-5" />
                         </div>
-                        <select
-                          value={r.status}
-                          onChange={(e) => handleUpdateRiderStatus(r.id, e.target.value)}
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                            r.status === "AVAILABLE"
-                              ? "bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-300"
-                              : r.status === "ON_ROUTE"
-                              ? "bg-indigo-100 text-indigo-800 border-indigo-300 dark:bg-indigo-950 dark:text-indigo-300"
-                              : "bg-slate-100 text-slate-600 border-slate-300 dark:bg-slate-800 dark:text-slate-400"
-                          }`}
-                        >
-                          <option value="AVAILABLE">Available (ទំនេរ)</option>
-                          <option value="ON_ROUTE">On Route (កំពុងដឹក)</option>
-                          <option value="OFFLINE">Offline (សម្រាក)</option>
-                        </select>
+                        <span className="text-[10px] font-bold px-2 py-1 rounded-full bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300">
+                          {r.active_orders} active deliveries
+                        </span>
                       </div>
 
-                      <h3 className="font-bold text-sm text-slate-900 dark:text-white">{r.name}</h3>
-                      <p className="text-xs text-slate-400 font-mono mt-0.5">Plate: {r.plate}</p>
+                      <h3 className="font-bold text-sm text-slate-900 dark:text-white">{r.full_name || r.email}</h3>
+                      <p className="text-xs text-slate-400 mt-0.5">{r.email}</p>
 
                       <div className="mt-3 space-y-1 text-xs text-slate-600 dark:text-slate-300">
-                        <p className="flex items-center space-x-1.5">
-                          <Phone className="w-3.5 h-3.5 text-slate-400" />
-                          <a href={`tel:${r.phone}`} className="hover:underline hover:text-blue-600">{r.phone}</a>
-                        </p>
-                        <p className="flex items-center space-x-1.5 text-amber-500 font-semibold">
-                          <span>★ {r.rating} Rating</span>
-                          <span className="text-slate-400 font-normal">({r.trips} trips)</span>
-                        </p>
+                        {r.phone && (
+                          <p className="flex items-center space-x-1.5">
+                            <Phone className="w-3.5 h-3.5 text-slate-400" />
+                            <a href={`tel:${r.phone}`} className="hover:underline hover:text-blue-600">{r.phone}</a>
+                          </p>
+                        )}
                       </div>
                     </div>
 
                     <div className="pt-3 mt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                      <a
-                        href={`tel:${r.phone}`}
-                        className="px-3 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 text-xs font-semibold hover:bg-indigo-100 transition"
-                      >
-                        Call Rider
-                      </a>
-                      <button
-                        onClick={() => handleDeleteRider(r.id, r.name)}
-                        className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition"
-                        title="Remove Rider"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      <span className="text-xs text-slate-500">Active account</span>
+                      {r.phone && (
+                        <a
+                          href={`tel:${r.phone}`}
+                          className="px-3 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 text-xs font-semibold hover:bg-indigo-100 transition"
+                        >
+                          Call Driver
+                        </a>
+                      )}
                     </div>
                   </div>
                 ))}
               </div>
+              )}
             </div>
           )}
 
@@ -3455,7 +3772,7 @@ export default function AdminDashboard() {
           {/* TAB: PROFILE & ACCOUNT */}
           
           {/* TAB: USERS & STAFF MANAGEMENT */}
-          {activeTab === "users" && (
+          {activeTab === "users" && currentUser?.role === "admin" && (
             <div className="space-y-6">
               {/* Header */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -3468,7 +3785,7 @@ export default function AdminDashboard() {
                     </span>
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    Manage staff logins, cashier POS access, delivery riders, and administrators.
+                    Choose a role to apply its permissions automatically. Access is enforced by the backend.
                   </p>
                 </div>
 
@@ -3604,8 +3921,11 @@ export default function AdminDashboard() {
 
                               <td className="py-3 px-4">
                                 <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border uppercase tracking-wider ${getRoleBadge(u.role)}`}>
-                                  {u.role}
+                                  {STAFF_ROLE_PRESETS[u.role]?.label || u.role}
                                 </span>
+                                <p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">
+                                  {STAFF_ROLE_PRESETS[u.role]?.shortAccess || "No preset access"}
+                                </p>
                               </td>
 
                               <td className="py-3 px-4 font-mono text-[11px]">
@@ -3780,38 +4100,35 @@ export default function AdminDashboard() {
             <form onSubmit={handleAssignDriver} className="space-y-3.5 text-xs">
               <div>
                 <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Driver Name
+                  Active Driver
                 </label>
-                <input
-                  type="text"
+                <select
                   required
-                  value={driverForm.driver_name}
-                  onChange={(e) => setDriverForm({ ...driverForm, driver_name: e.target.value })}
+                  value={driverForm.driver_user_id}
+                  onChange={(e) => setDriverForm({ ...driverForm, driver_user_id: e.target.value })}
                   className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Driver Phone Number
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={driverForm.driver_phone}
-                  onChange={(e) => setDriverForm({ ...driverForm, driver_phone: e.target.value })}
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
-                />
+                >
+                  <option value="">Choose an active driver</option>
+                  {driverOptions.map((driver) => (
+                    <option key={driver.id} value={driver.id}>
+                      {driver.full_name || driver.email} — {driver.active_orders} active
+                    </option>
+                  ))}
+                </select>
+                {driverOptions.length === 0 && (
+                  <p className="mt-1 text-amber-600">
+                    No active driver accounts are available. An administrator must create or activate a driver account in Staff & Users.
+                  </p>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Motorcycle Plate
+                    Vehicle Plate (Optional)
                   </label>
                   <input
                     type="text"
-                    required
                     value={driverForm.driver_plate_number}
                     onChange={(e) =>
                       setDriverForm({ ...driverForm, driver_plate_number: e.target.value })
@@ -3848,6 +4165,7 @@ export default function AdminDashboard() {
                 </button>
                 <button
                   type="submit"
+                  disabled={driverOptions.length === 0}
                   className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold shadow-md shadow-blue-500/25"
                 >
                   Dispatch Order
@@ -4910,102 +5228,6 @@ export default function AdminDashboard() {
       )}
     
 
-      {/* MODAL 10: ADD RIDER */}
-      {showAddRiderModal && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-bold text-base text-slate-900 dark:text-white flex items-center space-x-2">
-                <Bike className="w-5 h-5 text-blue-600" />
-                <span>Register Fleet Rider / ចុះឈ្មោះអ្នកដឹក</span>
-              </h3>
-              <button
-                onClick={() => setShowAddRiderModal(false)}
-                className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateRider} className="space-y-3.5 text-xs">
-              <div>
-                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Rider Full Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Chan Dara"
-                  value={newRider.name}
-                  onChange={(e) => setNewRider({ ...newRider, name: e.target.value })}
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Phone Number *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. +855 12 345 678"
-                  value={newRider.phone}
-                  onChange={(e) => setNewRider({ ...newRider, phone: e.target.value })}
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Plate Number
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. 1AB-8899"
-                    value={newRider.plate}
-                    onChange={(e) => setNewRider({ ...newRider, plate: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white uppercase font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Initial Status
-                  </label>
-                  <select
-                    value={newRider.status}
-                    onChange={(e) => setNewRider({ ...newRider, status: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
-                  >
-                    <option value="AVAILABLE">AVAILABLE</option>
-                    <option value="ON_ROUTE">ON_ROUTE</option>
-                    <option value="OFFLINE">OFFLINE</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="flex justify-end space-x-2 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setShowAddRiderModal(false)}
-                  className="px-4 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-600 dark:text-slate-300 font-semibold"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold shadow-md shadow-blue-500/25"
-                >
-                  Register Rider
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
       {/* MODAL 11: ADD COUPON */}
       {showAddCouponModal && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
@@ -5126,7 +5348,7 @@ export default function AdminDashboard() {
       {/* MODAL 12: ADD USER / STAFF */}
       {showAddUserModal && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-200">
+          <div className="max-h-[90vh] overflow-y-auto bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-bold text-base text-slate-900 dark:text-white flex items-center space-x-2">
                 <UserPlus className="w-5 h-5 text-blue-600" />
@@ -5162,7 +5384,7 @@ export default function AdminDashboard() {
                 <input
                   type="email"
                   required
-                  placeholder="e.g. cashier@omni.com"
+                  placeholder="e.g. staff@example.com"
                   value={newUserForm.email}
                   onChange={(e) => setNewUserForm({ ...newUserForm, email: e.target.value })}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
@@ -5207,12 +5429,15 @@ export default function AdminDashboard() {
                   onChange={(e) => setNewUserForm({ ...newUserForm, role: e.target.value })}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold"
                 >
-                  <option value="cashier">Cashier (បេឡា / គិតលុយ - POS & Dispatcher)</option>
-                  <option value="driver">Driver (អ្នកដឹកជញ្ជូន - Fleet Delivery)</option>
-                  <option value="admin">Administrator (អ្នកគ្រប់គ្រងប្រព័ន្ធពេញសិទ្ធិ)</option>
-                  <option value="customer">Customer (អតិថិជន Mobile App)</option>
+                  {STAFF_ROLE_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
                 </select>
               </div>
+
+              <RolePermissionPreview role={newUserForm.role} />
 
               <div className="flex justify-end space-x-2 pt-3 border-t border-slate-100 dark:border-slate-800">
                 <button
@@ -5238,7 +5463,7 @@ export default function AdminDashboard() {
       {/* MODAL 13: EDIT USER / RESET PASSWORD */}
       {selectedUserForEdit && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-200">
+          <div className="max-h-[90vh] overflow-y-auto bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-bold text-base text-slate-900 dark:text-white flex items-center space-x-2">
                 <Edit className="w-5 h-5 text-blue-600" />
@@ -5288,13 +5513,16 @@ export default function AdminDashboard() {
                     onChange={(e) => setEditUserForm({ ...editUserForm, role: e.target.value })}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold"
                   >
-                    <option value="cashier">Cashier (បេឡា)</option>
-                    <option value="driver">Driver (អ្នកដឹក)</option>
-                    <option value="admin">Administrator (Admin)</option>
-                    <option value="customer">Customer (អតិថិជន)</option>
+                    {STAFF_ROLE_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
+
+              <RolePermissionPreview role={editUserForm.role} />
 
               <div>
                 <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">

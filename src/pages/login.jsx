@@ -8,18 +8,16 @@ import {
   Sun,
   Moon,
   ArrowRight,
-  Sparkles,
   AlertCircle,
   CheckCircle2,
 } from "lucide-react";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "https://e-commerce-backend-153p.onrender.com/api/v1";
-const GOOGLE_CLIENT_ID = "643600505402-qfbt52mg2j51v9jmnam1cso3mslpnhhi.apps.googleusercontent.com";
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
 
 export default function LoginPage() {
   const router = useRouter();
-  const [email, setEmail] = useState("admin@omni.com");
-  const [password, setPassword] = useState("AdminPassword123!");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [darkMode, setDarkMode] = useState(false);
@@ -97,12 +95,6 @@ export default function LoginPage() {
     }
   };
 
-  const handleQuickFill = (roleEmail, rolePass) => {
-    setEmail(roleEmail);
-    setPassword(rolePass);
-    setErrorMsg("");
-  };
-
   return (
     <div className="min-h-screen flex flex-col justify-between bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors duration-200">
       <Head>
@@ -165,7 +157,7 @@ export default function LoginPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin@omni.com"
+                  placeholder="admin@example.com"
                   className="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
                 />
               </div>
@@ -206,31 +198,6 @@ export default function LoginPage() {
             </button>
           </form>
 
-          {/* Quick Credential Fill for Reviewers / Evaluators */}
-          <div className="mt-6 pt-5 border-t border-slate-200 dark:border-slate-800 text-xs">
-            <p className="font-semibold text-slate-500 dark:text-slate-400 mb-2 flex items-center space-x-1">
-              <Sparkles className="w-3.5 h-3.5 text-blue-500" />
-              <span>Demo Quick-Fill Credentials:</span>
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => handleQuickFill("admin@omni.com", "AdminPassword123!")}
-                className="p-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 hover:border-blue-400 text-left transition"
-              >
-                <p className="font-bold text-[11px] text-blue-600 dark:text-blue-400">Super Admin</p>
-                <p className="text-[10px] text-slate-400 truncate">admin@omni.com</p>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleQuickFill("cashier@omni.com", "Cashier123!")}
-                className="p-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 hover:border-blue-400 text-left transition"
-              >
-                <p className="font-bold text-[11px] text-emerald-600 dark:text-emerald-400">Cashier</p>
-                <p className="text-[10px] text-slate-400 truncate">cashier@omni.com</p>
-              </button>
-            </div>
-          </div>
         </div>
       </div>
 

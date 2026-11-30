@@ -14,6 +14,17 @@ An enterprise-grade, high-performance web dashboard built with **Next.js 14**, *
 - **🛡️ Enterprise Error Resiliency:** Root React ErrorBoundary catching exceptions and providing 1-click session recovery.
 - **🌙 Modern Dark & Light Mode:** Professional luxury dashboard UI with responsive sidebar navigation.
 
+## Staff access roles
+
+Administrators can assign a preset role when creating or editing an account. The role preview in Staff & User Access Management explains the granted access before saving. API role validation and protected endpoints enforce the role:
+
+| Role | Access |
+|---|---|
+| Administrator | All dashboard modules, staff/role management, system settings, and admin-only deletes |
+| Cashier | POS, orders, dispatch, CRM/reports, and create/update access for products, categories, and branches; no staff management or permanent catalog deletes |
+| Driver | Assigned active deliveries and location updates through the driver app |
+| Customer | Mobile shopping, personal order history, and delivery tracking |
+
 ---
 
 ## 📁 Project Architecture
@@ -77,17 +88,15 @@ Since this project is built on **Next.js**, it deploys natively on **Vercel** wi
    | Key | Value |
    |---|---|
    | `NEXT_PUBLIC_API_URL` | Your Render Backend URL (e.g., `https://ecommerce-backend-xxx.onrender.com/api/v1`) |
-   | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | `643600505402-qfbt52mg2j51v9jmnam1cso3mslpnhhi.apps.googleusercontent.com` |
+   | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Your Google OAuth client ID (optional) |
 7. Click **Deploy**.
 8. Within seconds, your live Admin Dashboard will be active at:
    `https://e-commerce-frontend-xxx.vercel.app`!
 
 ---
 
-## 🔑 Default Admin Credentials
-- **Email:** `admin@omni.com`
-- **Password:** `admin123`
-- **Role:** `admin`
+Do not use default credentials. Create the first admin through the backend's
+private one-time bootstrap settings, then remove those bootstrap values.
 
 ---
 
