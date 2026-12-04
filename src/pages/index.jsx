@@ -2,6 +2,11 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from "react"
 import Head from "next/head";
 import { useRouter } from "next/router";
 import {
+  useSortedPagination,
+  SortSelect,
+  PaginationBar,
+} from "../components/ListControls";
+import {
   ShieldCheck,
   Truck,
   Package,
@@ -1735,6 +1740,104 @@ export default function AdminDashboard() {
     });
   }, [usersList, userRoleFilter, userSearchQuery]);
 
+  const ridersCtrl = useSortedPagination(
+    filteredRiders,
+    useMemo(
+      () => ({
+        active_desc: (a, b) => (b.active_orders || 0) - (a.active_orders || 0),
+        name_asc: (a, b) =>
+          (a.full_name || a.email || "").localeCompare(b.full_name || b.email || ""),
+        name_desc: (a, b) =>
+          (b.full_name || b.email || "").localeCompare(a.full_name || a.email || ""),
+      }),
+      []
+    ),
+    "active_desc"
+  );
+
+  const productsCtrl = useSortedPagination(
+    filteredProducts,
+    useMemo(
+      () => ({
+        newest: (a, b) => (b.id || 0) - (a.id || 0),
+        name_asc: (a, b) => (a.name || "").localeCompare(b.name || ""),
+        price_desc: (a, b) => Number(b.price || 0) - Number(a.price || 0),
+        price_asc: (a, b) => Number(a.price || 0) - Number(b.price || 0),
+        stock_asc: (a, b) => Number(a.stock || 0) - Number(b.stock || 0),
+      }),
+      []
+    ),
+    "newest"
+  );
+
+  const categoriesCtrl = useSortedPagination(
+    filteredCategories,
+    useMemo(
+      () => ({
+        order_asc: (a, b) => (a.display_order || 0) - (b.display_order || 0),
+        name_asc: (a, b) => (a.name || "").localeCompare(b.name || ""),
+        name_desc: (a, b) => (b.name || "").localeCompare(a.name || ""),
+      }),
+      []
+    ),
+    "order_asc"
+  );
+
+  const branchesCtrl = useSortedPagination(
+    filteredBranches,
+    useMemo(
+      () => ({
+        name_asc: (a, b) => (a.name || "").localeCompare(b.name || ""),
+        code_asc: (a, b) => (a.code || "").localeCompare(b.code || ""),
+        newest: (a, b) => (b.id || 0) - (a.id || 0),
+      }),
+      []
+    ),
+    "name_asc"
+  );
+
+  const couponsCtrl = useSortedPagination(
+    coupons,
+    useMemo(
+      () => ({
+        newest: (a, b) => (b.id || 0) - (a.id || 0),
+        value_desc: (a, b) => Number(b.value || 0) - Number(a.value || 0),
+        uses_desc: (a, b) => Number(b.uses || 0) - Number(a.uses || 0),
+        code_asc: (a, b) => (a.code || "").localeCompare(b.code || ""),
+      }),
+      []
+    ),
+    "newest"
+  );
+
+  const customersCtrl = useSortedPagination(
+    customerList,
+    useMemo(
+      () => ({
+        spend_desc: (a, b) => Number(b.totalSpent || 0) - Number(a.totalSpent || 0),
+        orders_desc: (a, b) => Number(b.totalOrders || 0) - Number(a.totalOrders || 0),
+        recent: (a, b) => new Date(b.lastOrderDate) - new Date(a.lastOrderDate),
+        name_asc: (a, b) => (a.name || "").localeCompare(b.name || ""),
+      }),
+      []
+    ),
+    "spend_desc"
+  );
+
+  const usersCtrl = useSortedPagination(
+    filteredUsers,
+    useMemo(
+      () => ({
+        newest: (a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0),
+        name_asc: (a, b) =>
+          (a.full_name || a.email || "").localeCompare(b.full_name || b.email || ""),
+        role_asc: (a, b) => (a.role || "").localeCompare(b.role || ""),
+      }),
+      []
+    ),
+    "newest"
+  );
+
 
 
   if (!authChecked) {
@@ -3121,7 +3224,7 @@ export default function AdminDashboard() {
                   </p>
                 </div>
 
-                <div className="flex items-center space-x-3">
+                <div className="flex flex-wrap items-center gap-3">
                   <div className="relative">
                     <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
                     <input
@@ -3132,6 +3235,16 @@ export default function AdminDashboard() {
                       className="pl-9 pr-4 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white w-48 sm:w-60"
                     />
                   </div>
+                  <SortSelect
+                    value={ridersCtrl.sortBy}
+                    onChange={ridersCtrl.setSortBy}
+                    ariaLabel="Sort riders"
+                    options={[
+                      { value: "active_desc", label: "Sort: Most Active" },
+                      { value: "name_asc", label: "Sort: Name A → Z" },
+                      { value: "name_desc", label: "Sort: Name Z → A" },
+                    ]}
+                  />
 
                   {currentUser?.role === "admin" && (
                     <button
@@ -3150,8 +3263,9 @@ export default function AdminDashboard() {
                   No active driver accounts found. Admins can create driver accounts in Staff & Users.
                 </div>
               ) : (
+              <>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-                {filteredRiders.map((r) => (
+                {ridersCtrl.pagedItems.map((r) => (
                   <div key={r.id} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm flex flex-col justify-between hover:border-indigo-400 transition">
                     <div>
                       <div className="flex items-center justify-between mb-3">
@@ -3190,6 +3304,16 @@ export default function AdminDashboard() {
                   </div>
                 ))}
               </div>
+              <PaginationBar
+                page={ridersCtrl.page}
+                totalPages={ridersCtrl.totalPages}
+                pageSize={ridersCtrl.pageSize}
+                totalItems={ridersCtrl.totalItems}
+                onPageChange={ridersCtrl.setPage}
+                onPageSizeChange={ridersCtrl.setPageSize}
+                label="drivers"
+              />
+              </>
               )}
             </div>
           )}
@@ -3212,6 +3336,18 @@ export default function AdminDashboard() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3">
+                  <SortSelect
+                    value={productsCtrl.sortBy}
+                    onChange={productsCtrl.setSortBy}
+                    ariaLabel="Sort products"
+                    options={[
+                      { value: "newest", label: "Sort: Newest" },
+                      { value: "name_asc", label: "Sort: Name A → Z" },
+                      { value: "price_desc", label: "Sort: Price High → Low" },
+                      { value: "price_asc", label: "Sort: Price Low → High" },
+                      { value: "stock_asc", label: "Sort: Low Stock First" },
+                    ]}
+                  />
                   <div className="flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
                     <button
                       onClick={() => setProductViewMode("grid")}
@@ -3298,7 +3434,7 @@ export default function AdminDashboard() {
               {/* VIEW MODE 1: GRID */}
               {productViewMode === "grid" && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
-                  {filteredProducts.map((p) => {
+                  {productsCtrl.pagedItems.map((p) => {
                     const margin =
                       p.cost_price && p.price > p.cost_price
                         ? Math.round(((p.price - p.cost_price) / p.price) * 100)
@@ -3394,7 +3530,7 @@ export default function AdminDashboard() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
-                        {filteredProducts.map((p) => {
+                        {productsCtrl.pagedItems.map((p) => {
                           const margin = p.cost_price && p.price > p.cost_price ? Math.round(((p.price - p.cost_price) / p.price) * 100) : null;
                           return (
                             <tr key={p.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition group">
@@ -3455,6 +3591,15 @@ export default function AdminDashboard() {
                   </div>
                 </div>
               )}
+              <PaginationBar
+                page={productsCtrl.page}
+                totalPages={productsCtrl.totalPages}
+                pageSize={productsCtrl.pageSize}
+                totalItems={productsCtrl.totalItems}
+                onPageChange={productsCtrl.setPage}
+                onPageSizeChange={productsCtrl.setPageSize}
+                label="products"
+              />
             </div>
           )}
 
@@ -3475,7 +3620,7 @@ export default function AdminDashboard() {
                   </p>
                 </div>
 
-                <div className="flex items-center space-x-3">
+                <div className="flex flex-wrap items-center gap-3">
                   <div className="relative">
                     <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
                     <input
@@ -3486,6 +3631,16 @@ export default function AdminDashboard() {
                       className="pl-9 pr-4 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white w-48 sm:w-60"
                     />
                   </div>
+                  <SortSelect
+                    value={categoriesCtrl.sortBy}
+                    onChange={categoriesCtrl.setSortBy}
+                    ariaLabel="Sort categories"
+                    options={[
+                      { value: "order_asc", label: "Sort: Display Order" },
+                      { value: "name_asc", label: "Sort: Name A → Z" },
+                      { value: "name_desc", label: "Sort: Name Z → A" },
+                    ]}
+                  />
 
                   <button
                     onClick={() => setShowAddCategoryModal(true)}
@@ -3498,7 +3653,7 @@ export default function AdminDashboard() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
-                {filteredCategories.map((c) => {
+                {categoriesCtrl.pagedItems.map((c) => {
                   const itemCount = products.filter((p) => p.category === c.name).length;
                   return (
                     <div key={c.id} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm flex flex-col justify-between hover:border-blue-400 transition">
@@ -3540,6 +3695,15 @@ export default function AdminDashboard() {
                   );
                 })}
               </div>
+              <PaginationBar
+                page={categoriesCtrl.page}
+                totalPages={categoriesCtrl.totalPages}
+                pageSize={categoriesCtrl.pageSize}
+                totalItems={categoriesCtrl.totalItems}
+                onPageChange={categoriesCtrl.setPage}
+                onPageSizeChange={categoriesCtrl.setPageSize}
+                label="categories"
+              />
             </div>
           )}
 
@@ -3560,7 +3724,7 @@ export default function AdminDashboard() {
                   </p>
                 </div>
 
-                <div className="flex items-center space-x-3">
+                <div className="flex flex-wrap items-center gap-3">
                   <div className="relative">
                     <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
                     <input
@@ -3571,6 +3735,16 @@ export default function AdminDashboard() {
                       className="pl-9 pr-4 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white w-48 sm:w-60"
                     />
                   </div>
+                  <SortSelect
+                    value={branchesCtrl.sortBy}
+                    onChange={branchesCtrl.setSortBy}
+                    ariaLabel="Sort branches"
+                    options={[
+                      { value: "name_asc", label: "Sort: Name A → Z" },
+                      { value: "code_asc", label: "Sort: Code" },
+                      { value: "newest", label: "Sort: Newest" },
+                    ]}
+                  />
 
                   <button
                     onClick={() => setShowAddBranchModal(true)}
@@ -3583,7 +3757,7 @@ export default function AdminDashboard() {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                {filteredBranches.map((b) => (
+                {branchesCtrl.pagedItems.map((b) => (
                   <div key={b.id} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm flex flex-col justify-between hover:border-blue-400 transition">
                     <div>
                       <div className="flex items-center justify-between mb-3">
@@ -3637,6 +3811,15 @@ export default function AdminDashboard() {
                   </div>
                 ))}
               </div>
+              <PaginationBar
+                page={branchesCtrl.page}
+                totalPages={branchesCtrl.totalPages}
+                pageSize={branchesCtrl.pageSize}
+                totalItems={branchesCtrl.totalItems}
+                onPageChange={branchesCtrl.setPage}
+                onPageSizeChange={branchesCtrl.setPageSize}
+                label="branches"
+              />
             </div>
           )}
 
@@ -3657,17 +3840,30 @@ export default function AdminDashboard() {
                   </p>
                 </div>
 
-                <button
-                  onClick={() => setShowAddCouponModal(true)}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-xl shadow-md shadow-blue-500/25 flex items-center space-x-2 transition whitespace-nowrap"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Create Promo Code</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-3">
+                  <SortSelect
+                    value={couponsCtrl.sortBy}
+                    onChange={couponsCtrl.setSortBy}
+                    ariaLabel="Sort coupons"
+                    options={[
+                      { value: "newest", label: "Sort: Newest" },
+                      { value: "value_desc", label: "Sort: Highest Discount" },
+                      { value: "uses_desc", label: "Sort: Most Redeemed" },
+                      { value: "code_asc", label: "Sort: Code A → Z" },
+                    ]}
+                  />
+                  <button
+                    onClick={() => setShowAddCouponModal(true)}
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-xl shadow-md shadow-blue-500/25 flex items-center space-x-2 transition whitespace-nowrap"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Create Promo Code</span>
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-5">
-                {coupons.map((c) => (
+                {couponsCtrl.pagedItems.map((c) => (
                   <div key={c.id} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm flex flex-col justify-between hover:border-rose-400 transition">
                     <div>
                       <div className="flex items-center justify-between mb-3">
@@ -3700,6 +3896,15 @@ export default function AdminDashboard() {
                   </div>
                 ))}
               </div>
+              <PaginationBar
+                page={couponsCtrl.page}
+                totalPages={couponsCtrl.totalPages}
+                pageSize={couponsCtrl.pageSize}
+                totalItems={couponsCtrl.totalItems}
+                onPageChange={couponsCtrl.setPage}
+                onPageSizeChange={couponsCtrl.setPageSize}
+                label="coupons"
+              />
             </div>
           )}
 
@@ -3720,14 +3925,27 @@ export default function AdminDashboard() {
                   </p>
                 </div>
 
-                <div className="relative">
-                  <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
-                  <input
-                    type="text"
-                    placeholder="Search customer phone, name..."
-                    value={customerSearchQuery}
-                    onChange={(e) => setCustomerSearchQuery(e.target.value)}
-                    className="pl-9 pr-4 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white w-56 sm:w-72"
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="relative">
+                    <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
+                    <input
+                      type="text"
+                      placeholder="Search customer phone, name..."
+                      value={customerSearchQuery}
+                      onChange={(e) => setCustomerSearchQuery(e.target.value)}
+                      className="pl-9 pr-4 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white w-56 sm:w-72"
+                    />
+                  </div>
+                  <SortSelect
+                    value={customersCtrl.sortBy}
+                    onChange={customersCtrl.setSortBy}
+                    ariaLabel="Sort customers"
+                    options={[
+                      { value: "spend_desc", label: "Sort: Highest Spend" },
+                      { value: "orders_desc", label: "Sort: Most Orders" },
+                      { value: "recent", label: "Sort: Recent Activity" },
+                      { value: "name_asc", label: "Sort: Name A → Z" },
+                    ]}
                   />
                 </div>
               </div>
@@ -3747,7 +3965,7 @@ export default function AdminDashboard() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
-                      {customerList.map((c, idx) => (
+                      {customersCtrl.pagedItems.map((c, idx) => (
                         <tr key={idx} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition">
                           <td className="p-4">
                             <p className="font-bold text-slate-900 dark:text-white text-sm">{c.name}</p>
@@ -3780,6 +3998,15 @@ export default function AdminDashboard() {
                     </tbody>
                   </table>
                 </div>
+                <PaginationBar
+                  page={customersCtrl.page}
+                  totalPages={customersCtrl.totalPages}
+                  pageSize={customersCtrl.pageSize}
+                  totalItems={customersCtrl.totalItems}
+                  onPageChange={customersCtrl.setPage}
+                  onPageSizeChange={customersCtrl.setPageSize}
+                  label="customers"
+                />
               </div>
             </div>
           )}
@@ -4034,7 +4261,7 @@ export default function AdminDashboard() {
                   </p>
                 </div>
 
-                <div className="flex items-center space-x-3">
+                <div className="flex flex-wrap items-center gap-3">
                   <div className="relative">
                     <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
                     <input
@@ -4045,6 +4272,16 @@ export default function AdminDashboard() {
                       className="pl-9 pr-4 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white w-48 sm:w-60"
                     />
                   </div>
+                  <SortSelect
+                    value={usersCtrl.sortBy}
+                    onChange={usersCtrl.setSortBy}
+                    ariaLabel="Sort users"
+                    options={[
+                      { value: "newest", label: "Sort: Newest" },
+                      { value: "name_asc", label: "Sort: Name A → Z" },
+                      { value: "role_asc", label: "Sort: Role" },
+                    ]}
+                  />
 
                   <button
                     onClick={() => setShowAddUserModal(true)}
@@ -4134,7 +4371,7 @@ export default function AdminDashboard() {
                           </td>
                         </tr>
                       ) : (
-                        (filteredUsers || []).map((u) => {
+                        usersCtrl.pagedItems.map((u) => {
                           const getRoleBadge = (role) => {
                             switch (role?.toLowerCase()) {
                               case "admin":
@@ -4224,6 +4461,15 @@ export default function AdminDashboard() {
                     </tbody>
                   </table>
                 </div>
+                <PaginationBar
+                  page={usersCtrl.page}
+                  totalPages={usersCtrl.totalPages}
+                  pageSize={usersCtrl.pageSize}
+                  totalItems={usersCtrl.totalItems}
+                  onPageChange={usersCtrl.setPage}
+                  onPageSizeChange={usersCtrl.setPageSize}
+                  label="users"
+                />
               </div>
             </div>
           )}
