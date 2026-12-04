@@ -809,7 +809,8 @@ export default function AdminDashboard() {
       }
       showToast("Image uploaded to Cloudinary successfully!", "success");
     } else {
-      showToast("Image upload failed", "error");
+      const errData = res ? await res.json().catch(() => ({})) : {};
+      showToast(errData.detail || "Image upload failed", "error");
     }
     setUploadingImage(false);
   };
