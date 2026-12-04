@@ -238,6 +238,9 @@ export default function AdminDashboard() {
   // Dispatcher Filter State
   const [deliveryStatusFilter, setDeliveryStatusFilter] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
+  const [orderSortBy, setOrderSortBy] = useState("newest");
+  const [orderPage, setOrderPage] = useState(1);
+  const [orderPageSize, setOrderPageSize] = useState(10);
 
   // Assign Driver Modal
   const [selectedOrderForDriver, setSelectedOrderForDriver] = useState(null);
@@ -1357,9 +1360,9 @@ export default function AdminDashboard() {
     };
   }, [posCart, posDiscountPercent, posOrderType, storeSettings]);
 
-  // Filtered Orders for Dispatch Board
+  // Filtered & Sorted Orders for Dispatch Board
   const filteredOrders = useMemo(() => {
-    return (Array.isArray(orders) ? orders : []).filter((order) => {
+    const list = (Array.isArray(orders) ? orders : []).filter((order) => {
       const matchesStatus =
         deliveryStatusFilter === "ALL" || order.status === deliveryStatusFilter;
       const q = searchQuery.toLowerCase().trim();
@@ -1374,7 +1377,34 @@ export default function AdminDashboard() {
           order.items.some((it) => it.product_name?.toLowerCase().includes(q)));
       return matchesStatus && matchesSearch;
     });
-  }, [orders, deliveryStatusFilter, searchQuery]);
+
+    return [...list].sort((a, b) => {
+      if (orderSortBy === "oldest") {
+        return new Date(a.created_at) - new Date(b.created_at) || a.id - b.id;
+      }
+      if (orderSortBy === "amount_desc") {
+        return Number(b.total_amount) - Number(a.total_amount);
+      }
+      if (orderSortBy === "amount_asc") {
+        return Number(a.total_amount) - Number(b.total_amount);
+      }
+      return new Date(b.created_at) - new Date(a.created_at) || b.id - a.id;
+    });
+  }, [orders, deliveryStatusFilter, searchQuery, orderSortBy]);
+
+  useEffect(() => {
+    setOrderPage(1);
+  }, [deliveryStatusFilter, searchQuery, orderSortBy, orderPageSize]);
+
+  const totalOrderPages = Math.max(
+    1,
+    Math.ceil(filteredOrders.length / orderPageSize)
+  );
+  const safeOrderPage = Math.min(orderPage, totalOrderPages);
+  const paginatedOrders = useMemo(() => {
+    const start = (safeOrderPage - 1) * orderPageSize;
+    return filteredOrders.slice(start, start + orderPageSize);
+  }, [filteredOrders, safeOrderPage, orderPageSize]);
 
   // Filtered Products for Catalog Tab
   const filteredProducts = useMemo(() => {
@@ -2341,6 +2371,17 @@ export default function AdminDashboard() {
                     )}
                   </div>
 
+                  <select
+                    value={orderSortBy}
+                    onChange={(e) => setOrderSortBy(e.target.value)}
+                    aria-label="Sort orders"
+                    className="px-3 py-2 text-xs font-semibold rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="newest">Sort: Newest First</option>
+                    <option value="oldest">Sort: Oldest First</option>
+                    <option value="amount_desc">Sort: Total High → Low</option>
+                    <option value="amount_asc">Sort: Total Low → High</option>
+                  </select>
                   <button
                     onClick={fetchOrders}
                     className="p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition"
@@ -2414,7 +2455,7 @@ export default function AdminDashboard() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
-                        {filteredOrders.map((order) => (
+                        {paginatedOrders.map((order) => (
                           <tr key={order.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition">
                             <td className="p-4">
                               <p className="font-bold text-sm text-slate-900 dark:text-white">#{order.id}</p>
@@ -2606,6 +2647,54 @@ export default function AdminDashboard() {
                         ))}
                       </tbody>
                     </table>
+                  </div>
+                  <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+                    <div>
+                      Showing{" "}
+                      <span className="font-semibold text-slate-700 dark:text-slate-200">
+                        {(safeOrderPage - 1) * orderPageSize + 1}
+                      </span>
+                      –
+                      <span className="font-semibold text-slate-700 dark:text-slate-200">
+                        {Math.min(safeOrderPage * orderPageSize, filteredOrders.length)}
+                      </span>{" "}
+                      of{" "}
+                      <span className="font-semibold text-slate-700 dark:text-slate-200">
+                        {filteredOrders.length}
+                      </span>{" "}
+                      orders
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <select
+                        value={orderPageSize}
+                        onChange={(e) => setOrderPageSize(Number(e.target.value))}
+                        aria-label="Orders per page"
+                        className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium"
+                      >
+                        <option value={10}>10 / page</option>
+                        <option value={20}>20 / page</option>
+                        <option value={50}>50 / page</option>
+                      </select>
+                      <button
+                        onClick={() => setOrderPage((p) => Math.max(1, p - 1))}
+                        disabled={safeOrderPage <= 1}
+                        className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold disabled:opacity-40 hover:bg-slate-50 dark:hover:bg-slate-700 transition"
+                      >
+                        Prev
+                      </button>
+                      <span className="px-2 font-semibold text-slate-700 dark:text-slate-200">
+                        {safeOrderPage} / {totalOrderPages}
+                      </span>
+                      <button
+                        onClick={() =>
+                          setOrderPage((p) => Math.min(totalOrderPages, p + 1))
+                        }
+                        disabled={safeOrderPage >= totalOrderPages}
+                        className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold disabled:opacity-40 hover:bg-slate-50 dark:hover:bg-slate-700 transition"
+                      >
+                        Next
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}
