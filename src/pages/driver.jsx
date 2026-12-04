@@ -242,7 +242,7 @@ export default function DriverPortalPage() {
   return (
     <div className="min-h-screen bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors">
       <Head>
-        <title>Driver Portal - Omni Delivery &amp; POS</title>
+        <title>Driver Portal - Multi Shop</title>
         <link rel="icon" href="/favicon.ico" />
         <link rel="icon" type="image/png" href="/omni-logo.png" />
       </Head>

@@ -178,7 +178,7 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen flex flex-col justify-between bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors duration-200">
       <Head>
-        <title>Login - Omni POS & Delivery Admin Portal</title>
+        <title>Login - Multi Shop Admin Portal</title>
         <link rel="icon" href="/favicon.ico" />
         <link rel="icon" type="image/png" href="/omni-logo.png" />
       </Head>
@@ -192,7 +192,7 @@ export default function LoginPage() {
             className="h-10 w-10 rounded-xl object-cover shadow-lg shadow-blue-500/25"
           />
           <div>
-            <h1 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">Omni Admin Portal</h1>
+            <h1 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">Multi Shop Admin Portal</h1>
             <p className="text-xs text-slate-500 dark:text-slate-400">Enterprise POS & Dispatch System</p>
           </div>
         </div>

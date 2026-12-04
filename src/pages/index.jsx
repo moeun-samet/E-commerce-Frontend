@@ -318,7 +318,7 @@ export default function AdminDashboard() {
   // 6. STORE SETTINGS STATE
   // =======================
   const [storeSettings, setStoreSettings] = useState({
-    store_name: "Omni POS & Delivery Enterprise",
+    store_name: "Multi Shop POS & Delivery",
     exchange_rate_khr: 4100,
     default_delivery_fee: 1.5,
     free_delivery_threshold: 25.0,
@@ -1854,7 +1854,7 @@ export default function AdminDashboard() {
   return (
     <div className="min-h-screen bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors duration-200 flex flex-col">
       <Head>
-        <title>Omni POS & Delivery Dispatch Enterprise</title>
+        <title>Multi Shop - POS &amp; Delivery Dashboard</title>
         <link rel="icon" href="/favicon.ico" />
         <link rel="icon" type="image/png" href="/omni-logo.png" />
       </Head>
@@ -1884,8 +1884,8 @@ export default function AdminDashboard() {
           <div className="min-w-0">
             <div className="flex min-w-0 items-center gap-2">
               <h1 className="truncate text-sm font-bold tracking-tight text-slate-900 dark:text-white sm:text-base">
-                <span className="sm:hidden">Omni POS</span>
-                <span className="hidden sm:inline">Omni POS & Delivery Enterprise</span>
+                <span className="sm:hidden">Multi Shop</span>
+                <span className="hidden sm:inline">Multi Shop POS &amp; Delivery</span>
               </h1>
               <span className="hidden shrink-0 rounded-full border border-blue-200/80 bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-700 dark:border-blue-900 dark:bg-blue-950/70 dark:text-blue-300 md:inline">
                 v2.5 Pro
@@ -2367,7 +2367,10 @@ export default function AdminDashboard() {
         </aside>
 
         {/* Content Area */}
-        <main className="min-w-0 flex-1 p-3 sm:p-5 lg:p-8 overflow-y-auto">
+        <main
+          key={activeTab}
+          className="min-w-0 flex-1 p-3 sm:p-5 lg:p-8 overflow-y-auto animate-tab-enter"
+        >
           {/* Top Quick Stats Bar */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
             <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm hover:border-emerald-400 transition">
