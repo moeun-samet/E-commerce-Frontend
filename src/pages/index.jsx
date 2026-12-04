@@ -2107,7 +2107,7 @@ export default function AdminDashboard() {
               <Truck className="w-4 h-4" />
               <span className="sidebar-label">Dispatcher</span>
               {orders.length > 0 && (
-                <span className={`ml-auto text-[10px] px-1.5 py-0.5 rounded-full font-bold ${activeTab === "dispatcher" ? "bg-white/20 text-white" : "bg-blue-100 dark:bg-blue-950 text-blue-600 dark:text-blue-300"}`}>
+                <span className={`sidebar-badge ml-auto text-[10px] px-1.5 py-0.5 rounded-full font-bold ${activeTab === "dispatcher" ? "bg-white/20 text-white" : "bg-blue-100 dark:bg-blue-950 text-blue-600 dark:text-blue-300"}`}>
                   {orders.length}
                 </span>
               )}
@@ -2141,7 +2141,7 @@ export default function AdminDashboard() {
               <Flame className="w-4 h-4 text-amber-500" />
               <span className="sidebar-label">Kitchen Display (KDS)</span>
               {kdsTickets.length > 0 && (
-                <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded-full font-bold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                <span className="sidebar-badge ml-auto text-[10px] px-1.5 py-0.5 rounded-full font-bold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
                   {kdsTickets.length}
                 </span>
               )}
