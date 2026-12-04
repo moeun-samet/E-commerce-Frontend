@@ -8,6 +8,12 @@ module.exports = {
   theme: {
     extend: {
       colors: {
+        slate: {
+          700: "#34343b",
+          800: "#222227",
+          900: "#141417",
+          950: "#09090b",
+        },
         brand: {
           50: "#f0f9ff",
           100: "#e0f2fe",
