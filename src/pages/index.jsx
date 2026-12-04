@@ -59,7 +59,12 @@ import {
   PanelLeftOpen,
 } from "lucide-react";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
+const normalizeApiBase = (url) => {
+  const cleaned = (url || "http://localhost:8000/api/v1").trim().replace(/\/+$/, "");
+  return cleaned.endsWith("/api/v1") ? cleaned : `${cleaned}/api/v1`;
+};
+
+const API_BASE = normalizeApiBase(process.env.NEXT_PUBLIC_API_URL);
 
 const NAV_TAB_LABELS = {
   dispatcher: "Dispatch Board",

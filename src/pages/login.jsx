@@ -11,7 +11,12 @@ import {
   CheckCircle2,
 } from "lucide-react";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
+const normalizeApiBase = (url) => {
+  const cleaned = (url || "http://localhost:8000/api/v1").trim().replace(/\/+$/, "");
+  return cleaned.endsWith("/api/v1") ? cleaned : `${cleaned}/api/v1`;
+};
+
+const API_BASE = normalizeApiBase(process.env.NEXT_PUBLIC_API_URL);
 
 export default function LoginPage() {
   const router = useRouter();
