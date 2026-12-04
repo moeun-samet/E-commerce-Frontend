@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import Head from "next/head";
 import { useRouter } from "next/router";
 import {
@@ -17,6 +17,7 @@ const normalizeApiBase = (url) => {
 };
 
 const API_BASE = normalizeApiBase(process.env.NEXT_PUBLIC_API_URL);
+const GOOGLE_CLIENT_ID = (process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "").trim();
 
 export default function LoginPage() {
   const router = useRouter();
@@ -25,6 +26,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [darkMode, setDarkMode] = useState(false);
+  const googleBtnRef = useRef(null);
 
   // Init theme
   useEffect(() => {
@@ -69,6 +71,77 @@ export default function LoginPage() {
       localStorage.setItem("omni_theme", "light");
     }
   };
+
+  const handleGoogleResponse = useCallback(
+    async (response) => {
+      if (!response?.credential) return;
+      setErrorMsg("");
+      setLoading(true);
+      try {
+        const res = await fetch(`${API_BASE}/auth/google`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id_token: response.credential }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || "Google authentication failed");
+        }
+        if (!["admin", "cashier"].includes(data.user?.role)) {
+          throw new Error(
+            "Access denied: Only Admin or Cashier accounts can sign in here."
+          );
+        }
+        localStorage.setItem("omni_admin_token", data.access_token);
+        localStorage.setItem("omni_admin_user", JSON.stringify(data.user));
+        router.push("/");
+      } catch (err) {
+        setErrorMsg(err.message || "Google sign-in failed.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [router]
+  );
+
+  useEffect(() => {
+    if (!GOOGLE_CLIENT_ID) return;
+
+    const initGoogle = () => {
+      if (!window.google?.accounts?.id || !googleBtnRef.current) return;
+      window.google.accounts.id.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: handleGoogleResponse,
+      });
+      googleBtnRef.current.innerHTML = "";
+      window.google.accounts.id.renderButton(googleBtnRef.current, {
+        theme: darkMode ? "filled_black" : "outline",
+        size: "large",
+        width: 360,
+        text: "continue_with",
+      });
+    };
+
+    if (window.google?.accounts?.id) {
+      initGoogle();
+      return;
+    }
+
+    const existingScript = document.querySelector(
+      'script[src="https://accounts.google.com/gsi/client"]'
+    );
+    if (existingScript) {
+      existingScript.addEventListener("load", initGoogle);
+      return () => existingScript.removeEventListener("load", initGoogle);
+    }
+
+    const script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.defer = true;
+    script.onload = initGoogle;
+    document.body.appendChild(script);
+  }, [darkMode, handleGoogleResponse]);
 
   const handleAdminLogin = async (e) => {
     e.preventDefault();
@@ -204,6 +277,21 @@ export default function LoginPage() {
               )}
             </button>
           </form>
+
+          {GOOGLE_CLIENT_ID && (
+            <div className="mt-6">
+              <div className="relative flex items-center justify-center mb-4">
+                <div className="border-t border-slate-200 dark:border-slate-800 w-full" />
+                <span className="bg-white dark:bg-slate-900 px-3 text-[11px] font-medium text-slate-400 uppercase tracking-wider">
+                  Or
+                </span>
+                <div className="border-t border-slate-200 dark:border-slate-800 w-full" />
+              </div>
+              <div className="flex justify-center">
+                <div ref={googleBtnRef} />
+              </div>
+            </div>
+          )}
 
         </div>
       </div>
