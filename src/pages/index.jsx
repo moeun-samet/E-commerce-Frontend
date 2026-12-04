@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import Head from "next/head";
 import { useRouter } from "next/router";
 import {
@@ -173,6 +173,8 @@ export default function AdminDashboard() {
 
   // App Theme
   const [darkMode, setDarkMode] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const profileMenuRef = useRef(null);
 
   // Active Navigation Tab: 
   // 'dispatcher' | 'pos' | 'kds' | 'riders' | 'products' | 'categories' | 'branches' | 'coupons' | 'customers' | 'analytics' | 'store_settings' | 'profile'
@@ -190,7 +192,28 @@ export default function AdminDashboard() {
     if (group) {
       setOpenNavGroups((previous) => ({ ...previous, [group]: true }));
     }
+    setProfileMenuOpen(false);
   };
+
+  useEffect(() => {
+    if (!profileMenuOpen) return;
+
+    const closeOnOutsideClick = (event) => {
+      if (!profileMenuRef.current?.contains(event.target)) {
+        setProfileMenuOpen(false);
+      }
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setProfileMenuOpen(false);
+    };
+
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [profileMenuOpen]);
 
   // Core Data State
   const [orders, setOrders] = useState([]);
@@ -214,6 +237,8 @@ export default function AdminDashboard() {
   // Assign Driver Modal
   const [selectedOrderForDriver, setSelectedOrderForDriver] = useState(null);
   const [driverOptions, setDriverOptions] = useState([]);
+  const [driverOptionsLoading, setDriverOptionsLoading] = useState(false);
+  const [driverOptionsError, setDriverOptionsError] = useState("");
   const [driverForm, setDriverForm] = useState({
     driver_user_id: "",
     driver_plate_number: "",
@@ -574,9 +599,31 @@ export default function AdminDashboard() {
   }, [authFetch, currentUser?.role]);
 
   const fetchDrivers = useCallback(async () => {
-    const res = await authFetch(`${API_BASE}/orders/drivers`);
-    if (res && res.ok) {
-      setDriverOptions(await res.json());
+    setDriverOptionsLoading(true);
+    setDriverOptionsError("");
+    try {
+      const res = await authFetch(`${API_BASE}/orders/drivers`);
+      if (!res) {
+        throw new Error("Unable to load drivers. Check your connection and try again.");
+      }
+      if (!res.ok) {
+        const error = await res.json().catch(() => ({}));
+        throw new Error(error.detail || "Unable to load active drivers.");
+      }
+
+      const drivers = await res.json();
+      if (!Array.isArray(drivers)) {
+        throw new Error("The server returned an invalid driver list.");
+      }
+      setDriverOptions(drivers);
+      return drivers;
+    } catch (error) {
+      console.error("Error loading drivers:", error);
+      setDriverOptions([]);
+      setDriverOptionsError(error.message || "Unable to load active drivers.");
+      return [];
+    } finally {
+      setDriverOptionsLoading(false);
     }
   }, [authFetch]);
 
@@ -682,6 +729,7 @@ export default function AdminDashboard() {
       estimated_delivery_minutes: order.estimated_delivery_minutes || 25,
     });
     setSelectedOrderForDriver(order);
+    fetchDrivers();
   };
 
   const handleAssignDriver = async (e) => {
@@ -1507,6 +1555,7 @@ export default function AdminDashboard() {
       showToast("Please provide both email and password", "error");
       return;
     }
+    const createdRole = newUserForm.role;
     setSavingUser(true);
     try {
       const res = await authFetch(`${API_BASE}/auth/users`, {
@@ -1526,6 +1575,18 @@ export default function AdminDashboard() {
           role: "cashier",
         });
         showToast(`Staff account "${created.email}" created successfully!`, "success");
+        if (createdRole === "driver") {
+          const drivers = await fetchDrivers();
+          if (
+            selectedOrderForDriver &&
+            drivers.some((driver) => driver.id === created.id)
+          ) {
+            setDriverForm((previous) => ({
+              ...previous,
+              driver_user_id: String(created.id),
+            }));
+          }
+        }
       } else if (res) {
         const err = await res.json().catch(() => ({}));
         showToast(err.detail || "Failed to create user", "error");
@@ -1653,6 +1714,7 @@ export default function AdminDashboard() {
       <Head>
         <title>Omni POS & Delivery Dispatch Enterprise</title>
         <link rel="icon" href="/favicon.ico" />
+        <link rel="icon" type="image/png" href="/omni-logo.png" />
       </Head>
 
       {/* Floating Toast Notification */}
@@ -1672,26 +1734,11 @@ export default function AdminDashboard() {
       <header className="relative sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-slate-200/80 bg-white/95 px-3 py-2.5 shadow-sm backdrop-blur-xl dark:border-slate-800/80 dark:bg-slate-950/90 sm:px-5 lg:px-7">
         <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-blue-500/60 to-transparent" />
         <div className="flex min-w-0 items-center space-x-2 sm:space-x-3">
-          <button
-            type="button"
-            aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-            title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-            onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
-            className={`hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-all duration-200 md:flex ${
-              sidebarCollapsed
-                ? "border-blue-200 bg-blue-50 text-blue-700 shadow-sm dark:border-blue-900 dark:bg-blue-950/60 dark:text-blue-300"
-                : "border-slate-200 bg-slate-50 text-slate-600 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-blue-700 dark:hover:bg-blue-950/50"
-            }`}
-          >
-            {sidebarCollapsed ? (
-              <PanelLeftOpen className="h-4 w-4" />
-            ) : (
-              <PanelLeftClose className="h-4 w-4" />
-            )}
-          </button>
-          <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 via-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-600/20 ring-1 ring-white/20 sm:h-11 sm:w-11">
-            <ShieldCheck className="h-5 w-5 sm:h-6 sm:w-6" />
-          </div>
+          <img
+            src="/omni-logo.png"
+            alt="Omni POS & Delivery logo"
+            className="h-10 w-10 shrink-0 rounded-xl object-cover shadow-lg shadow-blue-600/20 ring-1 ring-white/20 sm:h-11 sm:w-11"
+          />
           <div className="min-w-0">
             <div className="flex min-w-0 items-center gap-2">
               <h1 className="truncate text-sm font-bold tracking-tight text-slate-900 dark:text-white sm:text-base">
@@ -1739,36 +1786,72 @@ export default function AdminDashboard() {
             {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-600" />}
           </button>
 
-          <button
-            onClick={() => navigateToTab("profile", "settings")}
-            title="Open admin profile"
-            className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white py-1.5 pl-1.5 pr-2 shadow-sm transition hover:border-blue-300 hover:bg-blue-50/70 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-blue-800 dark:hover:bg-blue-950/40 sm:pr-3"
-          >
-            <div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 text-xs font-bold uppercase text-white ring-2 ring-slate-100 dark:ring-slate-700">
-              {currentUser?.avatar_url ? (
-                <img src={currentUser.avatar_url} alt="User" className="w-full h-full object-cover" />
-              ) : (
-                currentUser?.full_name?.charAt(0) || "A"
-              )}
-            </div>
-            <div className="text-left hidden md:block">
-              <p className="text-xs font-bold leading-tight text-slate-900 dark:text-white">
-                {currentUser?.full_name || "Admin"}
-              </p>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400 uppercase font-semibold">
-                {currentUser?.role || "Staff"}
-              </p>
-            </div>
-          </button>
+          <div className="relative" ref={profileMenuRef}>
+            <button
+              type="button"
+              onClick={() => setProfileMenuOpen((open) => !open)}
+              aria-haspopup="menu"
+              aria-expanded={profileMenuOpen}
+              aria-label="Open account menu"
+              title="Account menu"
+              className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white py-1.5 pl-1.5 pr-2 shadow-sm transition hover:border-blue-300 hover:bg-blue-50/70 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-blue-800 dark:hover:bg-blue-950/40 sm:pr-3"
+            >
+              <div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 text-xs font-bold uppercase text-white ring-2 ring-slate-100 dark:ring-slate-700">
+                {currentUser?.avatar_url ? (
+                  <img src={currentUser.avatar_url} alt="" className="h-full w-full object-cover" />
+                ) : (
+                  currentUser?.full_name?.charAt(0) || "A"
+                )}
+              </div>
+              <div className="hidden text-left md:block">
+                <p className="text-xs font-bold leading-tight text-slate-900 dark:text-white">
+                  {currentUser?.full_name || "Admin"}
+                </p>
+                <p className="text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400">
+                  {currentUser?.role || "Staff"}
+                </p>
+              </div>
+              <ChevronDown className={`h-3.5 w-3.5 text-slate-400 transition-transform ${profileMenuOpen ? "rotate-180" : ""}`} />
+            </button>
 
-          <button
-            onClick={handleLogout}
-            title="Sign Out"
-            aria-label="Sign out"
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-rose-200 bg-rose-50 text-rose-600 transition hover:border-rose-300 hover:bg-rose-100 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-400 dark:hover:bg-rose-900/60"
-          >
-            <LogOut className="w-4 h-4" />
-          </button>
+            {profileMenuOpen && (
+              <div
+                role="menu"
+                aria-label="Account options"
+                className="absolute right-0 top-full z-50 mt-2 w-56 overflow-hidden rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl shadow-slate-900/10 dark:border-slate-800 dark:bg-slate-900"
+              >
+                <div className="border-b border-slate-100 px-3 py-2.5 dark:border-slate-800">
+                  <p className="truncate text-xs font-semibold text-slate-900 dark:text-white">
+                    {currentUser?.full_name || "Admin"}
+                  </p>
+                  <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                    {currentUser?.email}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => navigateToTab("profile", "settings")}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  <User className="h-4 w-4" />
+                  Account profile
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setProfileMenuOpen(false);
+                    handleLogout();
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40"
+                >
+                  <LogOut className="h-4 w-4" />
+                  Sign out
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
@@ -1830,6 +1913,26 @@ export default function AdminDashboard() {
           } bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 py-4 flex-col justify-between flex-shrink-0 overflow-y-auto transition-[width,padding] duration-200`}
         >
           <div className="space-y-1">
+            <div className={`mb-3 flex items-center ${sidebarCollapsed ? "justify-center" : "justify-between px-1"}`}>
+              {!sidebarCollapsed && (
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Navigation
+                </span>
+              )}
+              <button
+                type="button"
+                aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+                title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+                onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300 dark:hover:border-blue-700 dark:hover:bg-blue-950/50"
+              >
+                {sidebarCollapsed ? (
+                  <PanelLeftOpen className="h-4 w-4" />
+                ) : (
+                  <PanelLeftClose className="h-4 w-4" />
+                )}
+              </button>
+            </div>
             {/* OPERATIONS */}
             <details
               open={openNavGroups.operations}
@@ -2316,10 +2419,29 @@ export default function AdminDashboard() {
                             </td>
 
                             <td className="p-4 max-w-xs">
-                              <p className="font-semibold text-slate-900 dark:text-white flex items-center space-x-1">
-                                <MapPin className="w-3.5 h-3.5 text-blue-500 flex-shrink-0" />
-                                <span className="line-clamp-1">{order.delivery_address}</span>
-                              </p>
+                              <a
+                                href={
+                                  order.delivery_latitude != null && order.delivery_longitude != null
+                                    ? `https://www.google.com/maps/search/?api=1&query=${order.delivery_latitude},${order.delivery_longitude}`
+                                    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.delivery_address || "")}`
+                                }
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title={
+                                  order.delivery_latitude != null && order.delivery_longitude != null
+                                    ? `Open pinned location (${order.delivery_latitude}, ${order.delivery_longitude})`
+                                    : "Search address on Google Maps"
+                                }
+                                className="font-semibold text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 flex items-center space-x-1 group"
+                              >
+                                <MapPin className="w-3.5 h-3.5 text-blue-500 flex-shrink-0 group-hover:scale-110 transition-transform" />
+                                <span className="line-clamp-1 underline decoration-dotted underline-offset-2">{order.delivery_address}</span>
+                                {order.delivery_latitude != null && order.delivery_longitude != null && (
+                                  <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex-shrink-0">
+                                    Map
+                                  </span>
+                                )}
+                              </a>
                               <p className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center space-x-1 mt-1">
                                 <Phone className="w-3 h-3 text-slate-400" />
                                 <span>{order.contact_phone}</span>
@@ -4106,19 +4228,57 @@ export default function AdminDashboard() {
                   required
                   value={driverForm.driver_user_id}
                   onChange={(e) => setDriverForm({ ...driverForm, driver_user_id: e.target.value })}
+                  disabled={driverOptionsLoading || driverOptions.length === 0}
                   className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
                 >
-                  <option value="">Choose an active driver</option>
+                  <option value="">
+                    {driverOptionsLoading
+                      ? "Loading active drivers..."
+                      : driverOptions.length > 0
+                        ? "Choose an active driver"
+                        : "No active drivers available"}
+                  </option>
                   {driverOptions.map((driver) => (
                     <option key={driver.id} value={driver.id}>
                       {driver.full_name || driver.email} — {driver.active_orders} active
                     </option>
                   ))}
                 </select>
-                {driverOptions.length === 0 && (
-                  <p className="mt-1 text-amber-600">
-                    No active driver accounts are available. An administrator must create or activate a driver account in Staff & Users.
-                  </p>
+                {driverOptionsError && (
+                  <div className="mt-2 flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
+                    <p role="alert">{driverOptionsError}</p>
+                    <button
+                      type="button"
+                      onClick={() => fetchDrivers()}
+                      className="shrink-0 font-semibold underline underline-offset-2"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                )}
+                {!driverOptionsLoading && !driverOptionsError && driverOptions.length === 0 && (
+                  <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
+                    <p>No active driver accounts are available. Create or activate a driver before dispatching.</p>
+                    {currentUser?.role === "admin" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNewUserForm({
+                            email: "",
+                            password: "",
+                            full_name: "",
+                            phone: "",
+                            role: "driver",
+                          });
+                          setShowAddUserModal(true);
+                        }}
+                        className="mt-2 inline-flex items-center gap-1.5 font-semibold text-blue-700 hover:underline dark:text-blue-300"
+                      >
+                        <UserPlus className="h-3.5 w-3.5" />
+                        Create driver account
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
 
@@ -4165,8 +4325,8 @@ export default function AdminDashboard() {
                 </button>
                 <button
                   type="submit"
-                  disabled={driverOptions.length === 0}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold shadow-md shadow-blue-500/25"
+                  disabled={driverOptionsLoading || driverOptionsError !== "" || driverOptions.length === 0}
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 text-white rounded-xl font-semibold shadow-md shadow-blue-500/25"
                 >
                   Dispatch Order
                 </button>

@@ -2,7 +2,6 @@ import React, { useState, useEffect } from "react";
 import Head from "next/head";
 import { useRouter } from "next/router";
 import {
-  ShieldCheck,
   Lock,
   Mail,
   Sun,
@@ -100,14 +99,17 @@ export default function LoginPage() {
       <Head>
         <title>Login - Omni POS & Delivery Admin Portal</title>
         <link rel="icon" href="/favicon.ico" />
+        <link rel="icon" type="image/png" href="/omni-logo.png" />
       </Head>
 
       {/* Top Bar with Theme Toggle */}
       <div className="flex items-center justify-between p-6 max-w-7xl w-full mx-auto">
         <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-blue-500/25">
-            <ShieldCheck className="w-5 h-5" />
-          </div>
+          <img
+            src="/omni-logo.png"
+            alt="Omni POS & Delivery logo"
+            className="h-10 w-10 rounded-xl object-cover shadow-lg shadow-blue-500/25"
+          />
           <div>
             <h1 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">Omni Admin Portal</h1>
             <p className="text-xs text-slate-500 dark:text-slate-400">Enterprise POS & Dispatch System</p>
