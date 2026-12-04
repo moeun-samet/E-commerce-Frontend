@@ -35,6 +35,7 @@ export default function DriverPortalPage() {
   const [darkMode, setDarkMode] = useState(false);
   const [sharingOrderId, setSharingOrderId] = useState(null);
   const [deliveringOrderId, setDeliveringOrderId] = useState(null);
+  const [respondingOrderId, setRespondingOrderId] = useState(null);
   const [gpsStatus, setGpsStatus] = useState("");
   const watchIdRef = useRef(null);
 
@@ -176,6 +177,31 @@ export default function DriverPortalPage() {
       (err) => setGpsStatus(`GPS error: ${err.message}`),
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
     );
+  };
+
+  const handleDriverDecision = async (orderId, action) => {
+    const token = localStorage.getItem("omni_admin_token");
+    if (!token) {
+      handleLogout();
+      return;
+    }
+    setRespondingOrderId(orderId);
+    setErrorMsg("");
+    try {
+      const res = await fetch(`${API_BASE}/orders/${orderId}/driver/${action}`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.detail || `Failed to ${action} order`);
+      }
+      await fetchAssignedOrders(true);
+    } catch (err) {
+      setErrorMsg(err.message || `Could not ${action} order.`);
+    } finally {
+      setRespondingOrderId(null);
+    }
   };
 
   const handleMarkDelivered = async (orderId) => {
@@ -395,36 +421,62 @@ export default function DriverPortalPage() {
                   </div>
 
                   <div className="space-y-2">
-                    <button
-                      onClick={() =>
-                        isSharing ? stopGpsSharing() : startGpsSharing(order.id)
-                      }
-                      className={`w-full py-2.5 px-4 rounded-xl text-xs font-semibold flex items-center justify-center space-x-2 transition ${
-                        isSharing
-                          ? "bg-rose-600 hover:bg-rose-700 text-white"
-                          : "bg-blue-600 hover:bg-blue-700 text-white"
-                      }`}
-                    >
-                      <Navigation className="w-4 h-4" />
-                      <span>
-                        {isSharing
-                          ? "បញ្ឈប់ការចែករំលែក GPS"
-                          : "ចែករំលែកទីតាំង GPS ផ្ទាល់"}
-                      </span>
-                    </button>
+                    {order.driver_accept_status === "PENDING" ? (
+                      <>
+                        <p className="text-xs font-medium text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 rounded-xl">
+                          មានការចាត់តាំងថ្មី! សូមចុចទទួល ឬបដិសេធប្រសិនបើកំពុងរវល់។
+                        </p>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            onClick={() => handleDriverDecision(order.id, "accept")}
+                            disabled={respondingOrderId === order.id}
+                            className="py-2.5 px-3 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition disabled:opacity-60"
+                          >
+                            {respondingOrderId === order.id ? "..." : "ទទួលការដឹក"}
+                          </button>
+                          <button
+                            onClick={() => handleDriverDecision(order.id, "decline")}
+                            disabled={respondingOrderId === order.id}
+                            className="py-2.5 px-3 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white transition disabled:opacity-60"
+                          >
+                            {respondingOrderId === order.id ? "..." : "កំពុងរវល់ / មិនទទួល"}
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          onClick={() =>
+                            isSharing ? stopGpsSharing() : startGpsSharing(order.id)
+                          }
+                          className={`w-full py-2.5 px-4 rounded-xl text-xs font-semibold flex items-center justify-center space-x-2 transition ${
+                            isSharing
+                              ? "bg-rose-600 hover:bg-rose-700 text-white"
+                              : "bg-blue-600 hover:bg-blue-700 text-white"
+                          }`}
+                        >
+                          <Navigation className="w-4 h-4" />
+                          <span>
+                            {isSharing
+                              ? "បញ្ឈប់ការចែករំលែក GPS"
+                              : "ចែករំលែកទីតាំង GPS ផ្ទាល់"}
+                          </span>
+                        </button>
 
-                    <button
-                      onClick={() => handleMarkDelivered(order.id)}
-                      disabled={deliveringOrderId === order.id}
-                      className="w-full py-2.5 px-4 rounded-xl text-xs font-semibold flex items-center justify-center space-x-2 bg-emerald-600 hover:bg-emerald-700 text-white transition disabled:opacity-60"
-                    >
-                      <CheckCircle2 className="w-4 h-4" />
-                      <span>
-                        {deliveringOrderId === order.id
-                          ? "កំពុងរក្សាទុក..."
-                          : "Mark Delivered (ដឹកជញ្ជូនរួចរាល់)"}
-                      </span>
-                    </button>
+                        <button
+                          onClick={() => handleMarkDelivered(order.id)}
+                          disabled={deliveringOrderId === order.id}
+                          className="w-full py-2.5 px-4 rounded-xl text-xs font-semibold flex items-center justify-center space-x-2 bg-emerald-600 hover:bg-emerald-700 text-white transition disabled:opacity-60"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>
+                            {deliveringOrderId === order.id
+                              ? "កំពុងរក្សាទុក..."
+                              : "Mark Delivered (ដឹកជញ្ជូនរួចរាល់)"}
+                          </span>
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               );

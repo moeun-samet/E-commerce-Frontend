@@ -2485,21 +2485,46 @@ export default function AdminDashboard() {
 
                             <td className="p-4">
                               {order.driver_name ? (
-                                <div className="space-y-0.5">
+                                <div className="space-y-1">
                                   <p className="font-semibold text-slate-800 dark:text-slate-200 flex items-center space-x-1">
                                     <Bike className="w-3.5 h-3.5 text-indigo-500" />
                                     <span>{order.driver_name}</span>
                                   </p>
-                                  <p className="text-[11px] text-slate-500">{order.driver_plate_number}</p>
+                                  {order.driver_accept_status === "PENDING" && (
+                                    <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300">
+                                      Waiting Driver
+                                    </span>
+                                  )}
+                                  {order.driver_accept_status === "ACCEPTED" && (
+                                    <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
+                                      Accepted
+                                    </span>
+                                  )}
+                                  {order.driver_accept_status === "DECLINED" && (
+                                    <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300">
+                                      Declined (Busy)
+                                    </span>
+                                  )}
+                                  {order.driver_plate_number && (
+                                    <p className="text-[11px] text-slate-500">{order.driver_plate_number}</p>
+                                  )}
                                   {order.driver_latitude != null && order.driver_longitude != null && (
                                     <a
                                       href={`https://www.openstreetmap.org/?mlat=${order.driver_latitude}&mlon=${order.driver_longitude}#map=16/${order.driver_latitude}/${order.driver_longitude}`}
                                       target="_blank"
                                       rel="noreferrer"
-                                      className="text-[11px] text-blue-600 hover:underline"
+                                      className="block text-[11px] text-blue-600 hover:underline"
                                     >
                                       Live location
                                     </a>
+                                  )}
+                                  {order.status === "OUT_FOR_DELIVERY" && (
+                                    <button
+                                      onClick={() => openDriverAssignment(order)}
+                                      className="block mt-1 px-2 py-0.5 rounded border border-dashed border-blue-400 text-blue-600 dark:text-blue-400 text-[10px] font-semibold hover:bg-blue-50 dark:hover:bg-blue-950/40"
+                                    >
+                                      {order.driver_accept_status === "DECLINED" ? "Reassign Rider" : "Change Rider"}
+                                    </button>
                                   )}
                                 </div>
                               ) : (
