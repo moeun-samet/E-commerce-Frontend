@@ -1,4 +1,5 @@
 import React from "react";
+import Head from "next/head";
 import "../styles/globals.css";
 
 class ErrorBoundary extends React.Component {
@@ -125,6 +126,14 @@ class ErrorBoundary extends React.Component {
 export default function App({ Component, pageProps }) {
   return (
     <ErrorBoundary>
+      <Head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Khmer:wght@400;500;600;700;800&display=swap"
+          rel="stylesheet"
+        />
+      </Head>
       <Component {...pageProps} />
     </ErrorBoundary>
   );
