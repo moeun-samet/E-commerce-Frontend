@@ -106,10 +106,10 @@ const STAFF_ROLE_PRESETS = {
   driver: {
     label: "Driver",
     shortAccess: "Assigned deliveries only",
-    description: "Delivery access through the driver app; no admin dashboard access.",
+    description: "Delivery access through the driver app and web driver portal.",
     permissions: [
-      "View assigned active deliveries",
-      "Update location for an assigned delivery",
+      "View assigned active deliveries on Mobile App & Web (/driver)",
+      "Open customer delivery location and share live GPS",
       "Cannot access POS, stock, or staff administration",
     ],
   },
@@ -508,6 +508,10 @@ export default function AdminDashboard() {
 
     try {
       const user = JSON.parse(userJson);
+      if (user.role === "driver") {
+        router.push("/driver");
+        return;
+      }
       if (user.role !== "admin" && user.role !== "cashier") {
         handleLogout();
         return;

@@ -45,9 +45,10 @@ export default function LoginPage() {
       fetch(`${API_BASE}/auth/me`, {
         headers: { Authorization: `Bearer ${token}` },
       })
-        .then((res) => {
+        .then(async (res) => {
           if (res.ok) {
-            router.push("/");
+            const me = await res.json();
+            router.push(me?.role === "driver" ? "/driver" : "/");
           } else {
             localStorage.removeItem("omni_admin_token");
             localStorage.removeItem("omni_admin_user");
@@ -87,14 +88,14 @@ export default function LoginPage() {
         if (!res.ok) {
           throw new Error(data.detail || "Google authentication failed");
         }
-        if (!["admin", "cashier"].includes(data.user?.role)) {
+        if (!["admin", "cashier", "driver"].includes(data.user?.role)) {
           throw new Error(
-            "Access denied: Only Admin or Cashier accounts can sign in here."
+            "Access denied: Only Admin, Cashier, or Driver accounts can sign in here."
           );
         }
         localStorage.setItem("omni_admin_token", data.access_token);
         localStorage.setItem("omni_admin_user", JSON.stringify(data.user));
-        router.push("/");
+        router.push(data.user?.role === "driver" ? "/driver" : "/");
       } catch (err) {
         setErrorMsg(err.message || "Google sign-in failed.");
       } finally {
@@ -166,7 +167,7 @@ export default function LoginPage() {
       localStorage.setItem("omni_admin_token", data.access_token);
       localStorage.setItem("omni_admin_user", JSON.stringify(data.user));
 
-      router.push("/");
+      router.push(data.user?.role === "driver" ? "/driver" : "/");
     } catch (err) {
       setErrorMsg(err.message || "Failed to sign in. Please verify credentials.");
     } finally {
@@ -214,7 +215,7 @@ export default function LoginPage() {
             </div>
             <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">Sign In to Dashboard</h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Authorized personnel only (Admin & Cashier)
+              Authorized personnel only (Admin, Cashier &amp; Driver)
             </p>
           </div>
 
