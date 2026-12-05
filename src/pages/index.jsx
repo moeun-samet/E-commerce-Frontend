@@ -757,6 +757,11 @@ export default function AdminDashboard() {
       return;
     }
 
+    const estMinutes = parseInt(driverForm.estimated_delivery_minutes, 10);
+    const safeMinutes = Number.isFinite(estMinutes)
+      ? Math.min(240, Math.max(1, estMinutes))
+      : 20;
+
     const res = await authFetch(
       `${API_BASE}/orders/${selectedOrderForDriver.id}/status`,
       {
@@ -766,7 +771,7 @@ export default function AdminDashboard() {
           status: "OUT_FOR_DELIVERY",
           driver_user_id: Number(driverForm.driver_user_id),
           driver_plate_number: driverForm.driver_plate_number || null,
-          estimated_delivery_minutes: Number(driverForm.estimated_delivery_minutes),
+          estimated_delivery_minutes: safeMinutes,
         }),
       }
     );
@@ -4675,12 +4680,14 @@ export default function AdminDashboard() {
                   </label>
                   <input
                     type="number"
+                    min={1}
+                    max={240}
                     required
                     value={driverForm.estimated_delivery_minutes}
                     onChange={(e) =>
                       setDriverForm({
                         ...driverForm,
-                        estimated_delivery_minutes: parseInt(e.target.value) || 20,
+                        estimated_delivery_minutes: e.target.value,
                       })
                     }
                     className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
