@@ -322,6 +322,17 @@ export default function AdminDashboard() {
   const [savingStorage, setSavingStorage] = useState(false);
   const [syncingStorage, setSyncingStorage] = useState(false);
   const [pullingStorage, setPullingStorage] = useState(false);
+  const [securitySettings, setSecuritySettings] = useState({
+    token_configured: false,
+    token_masked: "",
+    telegram_bot_token: "",
+    telegram_chat_id: "",
+    alerts_enabled: true,
+    active_blocks: 0,
+  });
+  const [savingSecurity, setSavingSecurity] = useState(false);
+  const [detectingChatId, setDetectingChatId] = useState(false);
+  const [testingTelegram, setTestingTelegram] = useState(false);
 
   const handlePullFromSheet = async () => {
     const token = localStorage.getItem("omni_admin_token");
@@ -391,11 +402,134 @@ export default function AdminDashboard() {
     }
   }, [currentUser?.role]);
 
+  const fetchSecuritySettings = useCallback(async () => {
+    const token = localStorage.getItem("omni_admin_token");
+    if (!token || currentUser?.role !== "admin") return;
+    try {
+      const res = await fetch(`${API_BASE}/security-settings`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setSecuritySettings((prev) => ({
+          ...prev,
+          ...data,
+          telegram_bot_token: "",
+        }));
+      }
+    } catch (err) {
+      console.error("Failed to fetch security settings:", err);
+    }
+  }, [currentUser?.role]);
+
   useEffect(() => {
     if (activeTab === "store_settings" && currentUser?.role === "admin") {
       fetchStorageSettings();
+      fetchSecuritySettings();
     }
-  }, [activeTab, currentUser?.role, fetchStorageSettings]);
+  }, [activeTab, currentUser?.role, fetchStorageSettings, fetchSecuritySettings]);
+
+  const handleSaveSecuritySettings = async (e) => {
+    e.preventDefault();
+    const token = localStorage.getItem("omni_admin_token");
+    if (!token) return;
+    setSavingSecurity(true);
+    try {
+      const res = await fetch(`${API_BASE}/security-settings`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          telegram_bot_token: securitySettings.telegram_bot_token || null,
+          telegram_chat_id: securitySettings.telegram_chat_id || null,
+          alerts_enabled: securitySettings.alerts_enabled,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setSecuritySettings((prev) => ({
+          ...prev,
+          ...data,
+          telegram_bot_token: "",
+        }));
+        showToast("បានរក្សាទុក Telegram Security Settings រួចរាល់!", "success");
+      } else {
+        showToast(data.detail || "Failed to save security settings", "error");
+      }
+    } catch {
+      showToast("Network error saving security settings", "error");
+    } finally {
+      setSavingSecurity(false);
+    }
+  };
+
+  const handleDetectTelegramChatId = async () => {
+    const token = localStorage.getItem("omni_admin_token");
+    if (!token) return;
+    setDetectingChatId(true);
+    try {
+      if (securitySettings.telegram_bot_token.trim()) {
+        await fetch(`${API_BASE}/security-settings`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            telegram_bot_token: securitySettings.telegram_bot_token.trim(),
+            telegram_chat_id: securitySettings.telegram_chat_id || null,
+            alerts_enabled: securitySettings.alerts_enabled,
+          }),
+        });
+      }
+      const res = await fetch(`${API_BASE}/security-settings/detect-chat-id`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setSecuritySettings((prev) => ({
+          ...prev,
+          ...data,
+          telegram_bot_token: "",
+        }));
+        showToast(
+          `បានរកឃើញ Chat ID (${data.telegram_chat_id}) និងផ្ញើសារសាកល្បងទៅ Telegram រួចហើយ!`,
+          "success"
+        );
+      } else {
+        showToast(data.detail || "Could not detect Chat ID", "error");
+      }
+    } catch {
+      showToast("Network error detecting Chat ID", "error");
+    } finally {
+      setDetectingChatId(false);
+    }
+  };
+
+  const handleTestTelegramAlert = async () => {
+    const token = localStorage.getItem("omni_admin_token");
+    if (!token) return;
+    setTestingTelegram(true);
+    try {
+      const res = await fetch(`${API_BASE}/security-settings/test`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        showToast("បានផ្ញើសារសាកល្បងចូល Telegram Bot រួចរាល់!", "success");
+      } else {
+        showToast(data.detail || "Failed to send test alert", "error");
+      }
+    } catch {
+      showToast("Network error sending test alert", "error");
+    } finally {
+      setTestingTelegram(false);
+    }
+  };
 
   const saveStorageConfig = async (
     nextProvider,
@@ -4907,6 +5041,164 @@ export default function AdminDashboard() {
                       </div>
                     </form>
                   </div>
+                </div>
+              )}
+
+              {currentUser?.role === "admin" && (
+                <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-6 sm:p-7 shadow-sm space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
+                    <div className="flex items-center gap-3.5">
+                      <div className="h-11 w-11 rounded-2xl bg-gradient-to-br from-rose-500 to-orange-600 text-white flex items-center justify-center shadow-md shadow-rose-500/25 shrink-0">
+                        <Bell className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                          Telegram Security &amp; Anti-Hack Alerts (Admin Only)
+                        </h3>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                          Instant Telegram alerts for Brute-Force attacks, Admin logins, Honeypot scanners &amp; Audit events.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold border ${
+                          securitySettings.token_configured && securitySettings.telegram_chat_id
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/60"
+                            : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/60"
+                        }`}
+                      >
+                        <span>
+                          {securitySettings.token_configured && securitySettings.telegram_chat_id
+                            ? "Telegram Guard Active"
+                            : "Setup Needed"}
+                        </span>
+                      </span>
+                      {securitySettings.active_blocks > 0 && (
+                        <span className="px-3 py-1.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/60 dark:text-rose-300">
+                          {securitySettings.active_blocks} Blocked Now
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-4 gap-2.5 text-[11px]">
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 p-3">
+                      <p className="font-bold text-slate-800 dark:text-white">Brute-Force Shield</p>
+                      <p className="text-slate-500 dark:text-slate-400 mt-0.5">5 fails in 5m → Auto-block + Alert</p>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 p-3">
+                      <p className="font-bold text-slate-800 dark:text-white">Admin Login Watch</p>
+                      <p className="text-slate-500 dark:text-slate-400 mt-0.5">Alert IP &amp; device on Admin login</p>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 p-3">
+                      <p className="font-bold text-slate-800 dark:text-white">Honeypot Scanner</p>
+                      <p className="text-slate-500 dark:text-slate-400 mt-0.5">Trap /.env, /wp-admin, /phpmyadmin</p>
+                    </div>
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 p-3">
+                      <p className="font-bold text-slate-800 dark:text-white">Audit Trail</p>
+                      <p className="text-slate-500 dark:text-slate-400 mt-0.5">User/Product delete, DB &amp; Role changes</p>
+                    </div>
+                  </div>
+
+                  <form onSubmit={handleSaveSecuritySettings} className="space-y-4 text-xs">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="font-semibold text-slate-700 dark:text-slate-300">
+                            Telegram Bot Token
+                          </label>
+                          {securitySettings.token_configured && (
+                            <span className="font-mono text-[10px] text-emerald-600 dark:text-emerald-400">
+                              Saved: {securitySettings.token_masked}
+                            </span>
+                          )}
+                        </div>
+                        <input
+                          type="password"
+                          placeholder={
+                            securitySettings.token_configured
+                              ? "Leave blank to keep saved token, or paste new token"
+                              : "Paste Bot Token from @BotFather"
+                          }
+                          value={securitySettings.telegram_bot_token}
+                          onChange={(e) =>
+                            setSecuritySettings({
+                              ...securitySettings,
+                              telegram_bot_token: e.target.value,
+                            })
+                          }
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-mono text-[11px]"
+                        />
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="font-semibold text-slate-700 dark:text-slate-300">
+                            Telegram Chat ID (Admin Recipient)
+                          </label>
+                          <button
+                            type="button"
+                            onClick={handleDetectTelegramChatId}
+                            disabled={detectingChatId}
+                            className="text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline"
+                          >
+                            {detectingChatId ? "Detecting..." : "Auto-Detect Chat ID"}
+                          </button>
+                        </div>
+                        <input
+                          type="text"
+                          placeholder="Press /start in your bot then click Auto-Detect"
+                          value={securitySettings.telegram_chat_id}
+                          onChange={(e) =>
+                            setSecuritySettings({
+                              ...securitySettings,
+                              telegram_chat_id: e.target.value,
+                            })
+                          }
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-mono text-[11px]"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                      <label className="flex items-center space-x-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={securitySettings.alerts_enabled}
+                          onChange={(e) =>
+                            setSecuritySettings({
+                              ...securitySettings,
+                              alerts_enabled: e.target.checked,
+                            })
+                          }
+                          className="w-4 h-4 rounded text-rose-600"
+                        />
+                        <span className="font-semibold text-slate-700 dark:text-slate-300">
+                          Enable Real-Time Telegram Security Alerts
+                        </span>
+                      </label>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleTestTelegramAlert}
+                          disabled={testingTelegram}
+                          className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 font-semibold transition"
+                        >
+                          {testingTelegram ? "Sending..." : "Test Telegram Alert"}
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={savingSecurity}
+                          className="px-5 py-2.5 bg-gradient-to-r from-rose-600 to-orange-600 hover:from-rose-700 hover:to-orange-700 text-white font-semibold rounded-xl shadow-md shadow-rose-500/25 transition"
+                        >
+                          {savingSecurity ? "Saving..." : "Save Security Settings"}
+                        </button>
+                      </div>
+                    </div>
+                  </form>
                 </div>
               )}
             </div>
