@@ -2312,7 +2312,7 @@ export default function AdminDashboard() {
                     : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
                 }`}
               >
-                <Shield className="w-4 h-4 text-amber-500" />
+                <ShieldCheck className="w-4 h-4 text-amber-500" />
                 <span className="sidebar-label">Activity Log</span>
               </button>
             )}
