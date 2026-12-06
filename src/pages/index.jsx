@@ -307,6 +307,8 @@ export default function AdminDashboard() {
 
   const [activityLogs, setActivityLogs] = useState([]);
   const [loadingActivityLogs, setLoadingActivityLogs] = useState(false);
+  const [activityLogPage, setActivityLogPage] = useState(1);
+  const [activityLogPageSize, setActivityLogPageSize] = useState(10);
   const [loadingDashboard, setLoadingDashboard] = useState(true);
   const [storageSettings, setStorageSettings] = useState({
     storage_provider: "neon",
@@ -564,6 +566,7 @@ export default function AdminDashboard() {
             telegram_bot_token: securitySettings.telegram_bot_token.trim(),
             telegram_chat_id: securitySettings.telegram_chat_id || null,
             alerts_enabled: securitySettings.alerts_enabled,
+            auto_reload_deleted_data: Boolean(securitySettings.auto_reload_deleted_data),
           }),
         });
       }
@@ -708,15 +711,21 @@ export default function AdminDashboard() {
   const hasTabAccess = useCallback(
     (tabKey) => {
       if (!currentUser) return false;
+      if (currentUser.role === "admin") return true;
+      if (tabKey === "users" || tabKey === "activity_logs") return false;
       const customPerms = Array.isArray(currentUser.permissions)
         ? currentUser.permissions
         : null;
-      if (customPerms && customPerms.length > 0) {
-        return customPerms.includes(tabKey);
-      }
-      const roleDefaults =
-        DEFAULT_ROLE_PERMISSIONS[currentUser.role] || ["profile"];
-      return roleDefaults.includes(tabKey);
+      const effective =
+        customPerms !== null
+          ? customPerms
+          : DEFAULT_ROLE_PERMISSIONS[currentUser.role] || ["profile"];
+      if (effective.includes(tabKey)) return true;
+      if (tabKey === "analytics" && effective.includes("reports")) return true;
+      if (tabKey === "reports" && effective.includes("analytics")) return true;
+      if (tabKey === "riders" && effective.includes("dispatcher")) return true;
+      if (tabKey === "dispatcher" && effective.includes("riders")) return true;
+      return false;
     },
     [currentUser]
   );
@@ -779,7 +788,7 @@ export default function AdminDashboard() {
   const [searchQuery, setSearchQuery] = useState("");
   const [orderSortBy, setOrderSortBy] = useState("newest");
   const [orderPage, setOrderPage] = useState(1);
-  const [orderPageSize, setOrderPageSize] = useState(8);
+  const [orderPageSize, setOrderPageSize] = useState(10);
 
   // Assign Driver Modal
   const [selectedOrderForDriver, setSelectedOrderForDriver] = useState(null);
@@ -1073,6 +1082,11 @@ export default function AdminDashboard() {
         })
         .then((verifiedUser) => {
           if (verifiedUser) {
+            if (!["admin", "cashier"].includes(verifiedUser.role)) {
+              handleLogout();
+              return;
+            }
+            localStorage.setItem("omni_admin_user", JSON.stringify(verifiedUser));
             setAuthToken(token);
             setCurrentUser(verifiedUser);
             setProfileForm({
@@ -1092,10 +1106,15 @@ export default function AdminDashboard() {
 
   // 2. Fetch Helper Functions
   const fetchOrders = useCallback(async () => {
-    const res = await authFetch(`${API_BASE}/orders/admin/all`);
-    if (res && res.ok) {
-      const data = await res.json();
-      setOrders(data);
+    try {
+      const res = await authFetch(`${API_BASE}/orders/admin/all`);
+      if (res && res.ok) {
+        const data = await res.json();
+        setOrders(data);
+      }
+    } catch (err) {
+      console.log("Error loading orders:", err);
+    } finally {
       setLoadingDashboard(false);
     }
   }, [authFetch]);
@@ -1118,14 +1137,14 @@ export default function AdminDashboard() {
       if (res && res.ok) {
         const data = await res.json();
         setCategories(data);
-        if (data.length > 0 && !newProduct.category) {
-          setNewProduct((prev) => ({ ...prev, category: data[0].name }));
+        if (data.length > 0) {
+          setNewProduct((prev) => (prev.category ? prev : { ...prev, category: data[0].name }));
         }
       }
     } catch (err) {
       console.log("Error loading categories:", err);
     }
-  }, [newProduct.category]);
+  }, []);
 
   const fetchBranches = useCallback(async () => {
     try {
@@ -1182,16 +1201,20 @@ export default function AdminDashboard() {
   }, [authFetch]);
 
   // Subscribe to server events and keep a slower refresh as a reconnect fallback.
-  useEffect(() => {
-    if (!authChecked || !authToken) return;
-
-    setRealtimeConnected(false);
+  const fetchDashboardData = useCallback(() => {
     fetchOrders();
     fetchProducts();
     fetchCategories();
     fetchBranches();
     fetchUsers();
     fetchDrivers();
+  }, [fetchOrders, fetchProducts, fetchCategories, fetchBranches, fetchUsers, fetchDrivers]);
+
+  useEffect(() => {
+    if (!authChecked || !authToken) return;
+
+    setRealtimeConnected(false);
+    fetchDashboardData();
 
     let stopped = false;
     let socket;
@@ -1365,6 +1388,7 @@ export default function AdminDashboard() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         ...newProduct,
+        barcode: newProduct.barcode?.trim() || null,
         price: parseFloat(newProduct.price),
         cost_price: newProduct.cost_price ? parseFloat(newProduct.cost_price) : null,
         stock: parseInt(newProduct.stock),
@@ -1386,7 +1410,7 @@ export default function AdminDashboard() {
       showToast("Product added to catalog successfully", "success");
       fetchProducts();
     } else if (res) {
-      const error = await res.json();
+      const error = await res.json().catch(() => ({}));
       showToast(error.detail || "Unable to save product", "error");
     }
   };
@@ -1457,8 +1481,13 @@ export default function AdminDashboard() {
     setDeletingProductId(null);
 
     if (res && (res.status === 204 || res.ok)) {
-      setProducts((prev) => prev.filter((p) => p.id !== productId));
-      showToast(`Product "${productName}" deleted`, "success");
+      if (securitySettings.auto_reload_deleted_data) {
+        fetchProducts();
+        showToast(`Anti-Delete Guard kept & reloaded "${productName}"`, "success");
+      } else {
+        setProducts((prev) => prev.filter((p) => p.id !== productId));
+        showToast(`Product "${productName}" deleted`, "success");
+      }
     } else if (res) {
       const error = await res.json().catch(() => ({}));
       showToast(error.detail || "Unable to delete product", "error");
@@ -1468,9 +1497,12 @@ export default function AdminDashboard() {
   // Create Category
   const handleCreateCategory = async (e) => {
     e.preventDefault();
+    const cleanedSlug = newCategory.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
     const slugValue =
-      newCategory.slug.trim() ||
-      newCategory.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+      newCategory.slug.trim() || cleanedSlug || `category-${Date.now()}`;
 
     const res = await authFetch(`${API_BASE}/categories`, {
       method: "POST",
@@ -1690,12 +1722,18 @@ export default function AdminDashboard() {
 
     if (res && res.ok) {
       const updatedUser = await res.json();
-      setCurrentUser(updatedUser);
-      localStorage.setItem("omni_admin_user", JSON.stringify(updatedUser));
+      if (updatedUser.new_access_token) {
+        localStorage.setItem("omni_admin_token", updatedUser.new_access_token);
+        setAuthToken(updatedUser.new_access_token);
+      }
+      const { new_access_token: _ignoredToken, ...cleanUser } = updatedUser;
+      setCurrentUser(cleanUser);
+      localStorage.setItem("omni_admin_user", JSON.stringify(cleanUser));
+      setProfileForm((prev) => ({ ...prev, current_password: "", new_password: "" }));
       setProfileMessage("Profile successfully updated!");
       showToast("Admin profile updated", "success");
     } else if (res) {
-      const err = await res.json();
+      const err = await res.json().catch(() => ({}));
       setProfileMessage(err.detail || "Update failed");
       showToast(err.detail || "Update failed", "error");
     }
@@ -1943,6 +1981,16 @@ export default function AdminDashboard() {
   useEffect(() => {
     setOrderPage(1);
   }, [deliveryStatusFilter, searchQuery, orderSortBy, orderPageSize]);
+
+  const totalActivityLogPages = Math.max(
+    1,
+    Math.ceil(activityLogs.length / activityLogPageSize)
+  );
+  const safeActivityLogPage = Math.min(activityLogPage, totalActivityLogPages);
+  const paginatedActivityLogs = useMemo(() => {
+    const start = (safeActivityLogPage - 1) * activityLogPageSize;
+    return activityLogs.slice(start, start + activityLogPageSize);
+  }, [activityLogs, safeActivityLogPage, activityLogPageSize]);
 
   const totalOrderPages = Math.max(
     1,
@@ -2246,8 +2294,13 @@ export default function AdminDashboard() {
         method: "DELETE",
       });
       if (res && res.ok) {
-        setUsersList((prev) => prev.filter((u) => u.id !== userId));
-        showToast(`Staff account "${userEmail}" deleted successfully!`, "success");
+        if (securitySettings.auto_reload_deleted_data) {
+          fetchUsers();
+          showToast(`Anti-Delete Guard kept & reloaded "${userEmail}"`, "success");
+        } else {
+          setUsersList((prev) => prev.filter((u) => u.id !== userId));
+          showToast(`Staff account "${userEmail}" deleted successfully!`, "success");
+        }
       } else if (res) {
         const err = await res.json().catch(() => ({}));
         showToast(err.detail || "Failed to delete user", "error");
@@ -2770,7 +2823,7 @@ export default function AdminDashboard() {
             </button>
             )}
 
-            {(currentUser?.role === "admin" || hasTabAccess("users")) && (
+            {currentUser?.role === "admin" && (
               <button
                 title="Staff & Users"
                 onClick={() => navigateToTab("users", "management")}
@@ -2785,7 +2838,7 @@ export default function AdminDashboard() {
                 <span className="sidebar-badge ml-auto text-xs text-slate-400 font-semibold">{(usersList || []).length}</span>
               </button>
             )}
-            {(currentUser?.role === "admin" || hasTabAccess("activity_logs")) && (
+            {currentUser?.role === "admin" && (
               <button
                 title="Login Activity Log"
                 onClick={() => navigateToTab("activity_logs", "management")}
@@ -3225,13 +3278,15 @@ export default function AdminDashboard() {
                                     </button>
                                   )}
                                 </div>
-                              ) : (
+                              ) : order.order_type === "DELIVERY" && order.status === "PREPARING" ? (
                                 <button
                                   onClick={() => openDriverAssignment(order)}
                                   className="px-2.5 py-1 rounded-lg border border-dashed border-blue-400 text-blue-600 dark:text-blue-400 text-[11px] font-semibold hover:bg-blue-50 dark:hover:bg-blue-950/40"
                                 >
                                   + Assign Rider
                                 </button>
+                              ) : (
+                                <span className="text-[11px] text-slate-400">—</span>
                               )}
                             </td>
 
@@ -3673,7 +3728,9 @@ export default function AdminDashboard() {
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                   {kdsTickets.map((ticket) => {
-                    const elapsedMins = Math.floor((Date.now() - new Date(ticket.created_at).getTime()) / 60000);
+                    const rawCreated = String(ticket.created_at || "");
+                    const utcCreated = /Z|[+-]\d{2}:?\d{2}$/.test(rawCreated) ? rawCreated : `${rawCreated}Z`;
+                    const elapsedMins = Math.max(0, Math.floor((Date.now() - new Date(utcCreated).getTime()) / 60000));
                     const isUrgent = elapsedMins > 15;
 
                     return (
@@ -5472,7 +5529,7 @@ export default function AdminDashboard() {
                           </td>
                         </tr>
                       ) : (
-                        activityLogs.map((log) => (
+                        paginatedActivityLogs.map((log) => (
                           <tr key={log.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
                             <td className="py-3 px-4">
                               <div className="font-semibold text-slate-900 dark:text-white">
@@ -5507,7 +5564,13 @@ export default function AdminDashboard() {
                               {log.ip_address || "—"}
                             </td>
                             <td className="py-3 px-4 text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                              {log.created_at ? new Date(log.created_at).toLocaleString() : "—"}
+                              {log.created_at
+                                ? new Date(
+                                    /Z|[+-]\d{2}:?\d{2}$/.test(String(log.created_at))
+                                      ? log.created_at
+                                      : `${log.created_at}Z`
+                                  ).toLocaleString()
+                                : "—"}
                             </td>
                           </tr>
                         ))
@@ -5515,6 +5578,59 @@ export default function AdminDashboard() {
                     </tbody>
                   </table>
                 </div>
+                {activityLogs.length > 0 && (
+                  <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+                    <div>
+                      Showing{" "}
+                      <span className="font-semibold text-slate-700 dark:text-slate-200">
+                        {(safeActivityLogPage - 1) * activityLogPageSize + 1}
+                      </span>
+                      –
+                      <span className="font-semibold text-slate-700 dark:text-slate-200">
+                        {Math.min(safeActivityLogPage * activityLogPageSize, activityLogs.length)}
+                      </span>{" "}
+                      of{" "}
+                      <span className="font-semibold text-slate-700 dark:text-slate-200">
+                        {activityLogs.length}
+                      </span>{" "}
+                      logs
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <select
+                        value={activityLogPageSize}
+                        onChange={(e) => {
+                          setActivityLogPageSize(Number(e.target.value));
+                          setActivityLogPage(1);
+                        }}
+                        aria-label="Logs per page"
+                        className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-medium"
+                      >
+                        <option value={10}>10 / page</option>
+                        <option value={20}>20 / page</option>
+                        <option value={50}>50 / page</option>
+                      </select>
+                      <button
+                        onClick={() => setActivityLogPage((p) => Math.max(1, p - 1))}
+                        disabled={safeActivityLogPage <= 1}
+                        className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold disabled:opacity-40 hover:bg-slate-50 dark:hover:bg-slate-700 transition"
+                      >
+                        Prev
+                      </button>
+                      <span className="px-2 font-semibold text-slate-700 dark:text-slate-200">
+                        {safeActivityLogPage} / {totalActivityLogPages}
+                      </span>
+                      <button
+                        onClick={() =>
+                          setActivityLogPage((p) => Math.min(totalActivityLogPages, p + 1))
+                        }
+                        disabled={safeActivityLogPage >= totalActivityLogPages}
+                        className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold disabled:opacity-40 hover:bg-slate-50 dark:hover:bg-slate-700 transition"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -6142,7 +6258,7 @@ export default function AdminDashboard() {
                 </div>
                 <div className="flex justify-between text-slate-500">
                   <span>Discount (បញ្ចុះតម្លៃ):</span>
-                  <span>-$0.00</span>
+                  <span>-${(selectedOrderForReceipt.discount || 0).toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between text-sm font-black text-slate-900 pt-1 border-t border-slate-200">
                   <span>Grand Total (សរុបរួម):</span>

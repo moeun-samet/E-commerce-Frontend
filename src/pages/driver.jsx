@@ -38,6 +38,11 @@ export default function DriverPortalPage() {
   const [respondingOrderId, setRespondingOrderId] = useState(null);
   const [gpsStatus, setGpsStatus] = useState("");
   const watchIdRef = useRef(null);
+  const sharingOrderIdRef = useRef(null);
+
+  useEffect(() => {
+    sharingOrderIdRef.current = sharingOrderId;
+  }, [sharingOrderId]);
 
   const handleLogout = useCallback(() => {
     if (watchIdRef.current !== null && navigator.geolocation) {
@@ -66,12 +71,28 @@ export default function DriverPortalPage() {
           handleLogout();
           return;
         }
-        if (!res.ok) {
+        if (res.status === 401) {
+        handleLogout();
+        return;
+      }
+      if (!res.ok) {
           const data = await res.json().catch(() => ({}));
           throw new Error(data.detail || "Failed to load assigned deliveries");
         }
         const data = await res.json();
-        setOrders(Array.isArray(data) ? data : []);
+        const nextOrders = Array.isArray(data) ? data : [];
+        setOrders(nextOrders);
+        if (
+          sharingOrderIdRef.current !== null &&
+          !nextOrders.some((o) => o.id === sharingOrderIdRef.current)
+        ) {
+          if (watchIdRef.current !== null && navigator.geolocation) {
+            navigator.geolocation.clearWatch(watchIdRef.current);
+            watchIdRef.current = null;
+          }
+          setSharingOrderId(null);
+          setGpsStatus("");
+        }
       } catch (err) {
         setErrorMsg(err.message || "Could not load assigned deliveries.");
       } finally {
@@ -163,6 +184,10 @@ export default function DriverPortalPage() {
             longitude: pos.coords.longitude,
           }),
         });
+        if (res.status === 401) {
+          handleLogout();
+          return;
+        }
         if (!res.ok) throw new Error("Failed to send GPS");
         setGpsStatus(
           `Live GPS active (${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)})`
@@ -192,6 +217,10 @@ export default function DriverPortalPage() {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
       });
+      if (res.status === 401) {
+        handleLogout();
+        return;
+      }
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.detail || `Failed to ${action} order`);
@@ -217,6 +246,10 @@ export default function DriverPortalPage() {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
       });
+      if (res.status === 401) {
+        handleLogout();
+        return;
+      }
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.detail || "Failed to mark order as delivered");
