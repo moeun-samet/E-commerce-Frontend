@@ -328,11 +328,17 @@ export default function AdminDashboard() {
     telegram_bot_token: "",
     telegram_chat_id: "",
     alerts_enabled: true,
+    auto_reload_deleted_data: false,
+    pending_backups: 0,
     active_blocks: 0,
   });
   const [savingSecurity, setSavingSecurity] = useState(false);
   const [detectingChatId, setDetectingChatId] = useState(false);
   const [testingTelegram, setTestingTelegram] = useState(false);
+  const [deletedBackups, setDeletedBackups] = useState([]);
+  const [loadingBackups, setLoadingBackups] = useState(false);
+  const [restoringBackupId, setRestoringBackupId] = useState(null);
+  const [restoringAllBackups, setRestoringAllBackups] = useState(false);
 
   const handlePullFromSheet = async () => {
     const token = localStorage.getItem("omni_admin_token");
@@ -422,12 +428,32 @@ export default function AdminDashboard() {
     }
   }, [currentUser?.role]);
 
+  const fetchDeletedBackups = useCallback(async () => {
+    const token = localStorage.getItem("omni_admin_token");
+    if (!token || currentUser?.role !== "admin") return;
+    setLoadingBackups(true);
+    try {
+      const res = await fetch(`${API_BASE}/security-settings/backups?limit=50`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setDeletedBackups(Array.isArray(data) ? data : []);
+      }
+    } catch (err) {
+      console.error("Failed to fetch deleted backups:", err);
+    } finally {
+      setLoadingBackups(false);
+    }
+  }, [currentUser?.role]);
+
   useEffect(() => {
     if (activeTab === "store_settings" && currentUser?.role === "admin") {
       fetchStorageSettings();
       fetchSecuritySettings();
+      fetchDeletedBackups();
     }
-  }, [activeTab, currentUser?.role, fetchStorageSettings, fetchSecuritySettings]);
+  }, [activeTab, currentUser?.role, fetchStorageSettings, fetchSecuritySettings, fetchDeletedBackups]);
 
   const handleSaveSecuritySettings = async (e) => {
     e.preventDefault();
@@ -445,6 +471,7 @@ export default function AdminDashboard() {
           telegram_bot_token: securitySettings.telegram_bot_token || null,
           telegram_chat_id: securitySettings.telegram_chat_id || null,
           alerts_enabled: securitySettings.alerts_enabled,
+          auto_reload_deleted_data: securitySettings.auto_reload_deleted_data,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -462,6 +489,62 @@ export default function AdminDashboard() {
       showToast("Network error saving security settings", "error");
     } finally {
       setSavingSecurity(false);
+    }
+  };
+
+  const handleRestoreSingleBackup = async (backupId) => {
+    const token = localStorage.getItem("omni_admin_token");
+    if (!token) return;
+    setRestoringBackupId(backupId);
+    try {
+      const res = await fetch(`${API_BASE}/security-settings/backups/${backupId}/restore`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setSecuritySettings((prev) => ({ ...prev, ...data, telegram_bot_token: "" }));
+        fetchDeletedBackups();
+        fetchDashboardData();
+        showToast(
+          `បាន Reload ទិន្នន័យ "${data.restored_item?.entity_label || ""}" មកវិញដោយជោគជ័យ!`,
+          "success"
+        );
+      } else {
+        showToast(data.detail || "Restore failed", "error");
+      }
+    } catch {
+      showToast("Network error restoring backup", "error");
+    } finally {
+      setRestoringBackupId(null);
+    }
+  };
+
+  const handleRestoreAllBackups = async () => {
+    const token = localStorage.getItem("omni_admin_token");
+    if (!token) return;
+    setRestoringAllBackups(true);
+    try {
+      const res = await fetch(`${API_BASE}/security-settings/backups/restore-all`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setSecuritySettings((prev) => ({ ...prev, ...data, telegram_bot_token: "" }));
+        fetchDeletedBackups();
+        fetchDashboardData();
+        showToast(
+          `បាន Reload ទិន្នន័យចំនួន ${data.restored_count ?? 0} មុខត្រឡប់មកវិញទាំងអស់!`,
+          "success"
+        );
+      } else {
+        showToast(data.detail || "Restore all failed", "error");
+      }
+    } catch {
+      showToast("Network error restoring backups", "error");
+    } finally {
+      setRestoringAllBackups(false);
     }
   };
 
@@ -5175,22 +5258,41 @@ export default function AdminDashboard() {
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                      <label className="flex items-center space-x-2 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={securitySettings.alerts_enabled}
-                          onChange={(e) =>
-                            setSecuritySettings({
-                              ...securitySettings,
-                              alerts_enabled: e.target.checked,
-                            })
-                          }
-                          className="w-4 h-4 rounded text-rose-600"
-                        />
-                        <span className="font-semibold text-slate-700 dark:text-slate-300">
-                          Enable Real-Time Telegram Security Alerts
-                        </span>
-                      </label>
+                      <div className="flex flex-col gap-2">
+                        <label className="flex items-center space-x-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={securitySettings.alerts_enabled}
+                            onChange={(e) =>
+                              setSecuritySettings({
+                                ...securitySettings,
+                                alerts_enabled: e.target.checked,
+                              })
+                            }
+                            className="w-4 h-4 rounded text-rose-600"
+                          />
+                          <span className="font-semibold text-slate-700 dark:text-slate-300">
+                            Enable Real-Time Telegram Security Alerts
+                          </span>
+                        </label>
+
+                        <label className="flex items-center space-x-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(securitySettings.auto_reload_deleted_data)}
+                            onChange={(e) =>
+                              setSecuritySettings({
+                                ...securitySettings,
+                                auto_reload_deleted_data: e.target.checked,
+                              })
+                            }
+                            className="w-4 h-4 rounded text-emerald-600"
+                          />
+                          <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+                            🛡️ Anti-Delete Auto-Reload Guard (ការពារ និង Reload ទិន្នន័យមកវិញភ្លាមៗបើមានអ្នកលុប)
+                          </span>
+                        </label>
+                      </div>
 
                       <div className="flex flex-wrap items-center gap-2">
                         <button
@@ -5211,6 +5313,113 @@ export default function AdminDashboard() {
                       </div>
                     </div>
                   </form>
+
+                  {/* Data Recovery Vault (Reload Deleted Data) */}
+                  <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h4 className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                          <span>Data Recovery Vault (Reload Deleted Data)</span>
+                          {securitySettings.pending_backups > 0 && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                              {securitySettings.pending_backups} recoverable
+                            </span>
+                          )}
+                        </h4>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Every deleted Product, Category, Branch, or User is backed up automatically so you can reload it back anytime.
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={fetchDeletedBackups}
+                          disabled={loadingBackups}
+                          className="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold transition"
+                        >
+                          {loadingBackups ? "Loading..." : "Refresh"}
+                        </button>
+                        {securitySettings.pending_backups > 0 && (
+                          <button
+                            type="button"
+                            onClick={handleRestoreAllBackups}
+                            disabled={restoringAllBackups}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-sm transition"
+                          >
+                            <RefreshCw className={`w-3.5 h-3.5 ${restoringAllBackups ? "animate-spin" : ""}`} />
+                            <span>
+                              {restoringAllBackups ? "Reloading All..." : "Reload All Deleted Data"}
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase tracking-wider text-slate-500">
+                            <th className="py-2.5 px-3">Type</th>
+                            <th className="py-2.5 px-3">Item / Account</th>
+                            <th className="py-2.5 px-3">Deleted By</th>
+                            <th className="py-2.5 px-3">Time</th>
+                            <th className="py-2.5 px-3">Status</th>
+                            <th className="py-2.5 px-3 text-right">Action</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                          {deletedBackups.length === 0 ? (
+                            <tr>
+                              <td colSpan={6} className="py-6 text-center text-slate-400">
+                                No deleted records in recovery vault yet.
+                              </td>
+                            </tr>
+                          ) : (
+                            deletedBackups.map((item) => (
+                              <tr key={item.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                                <td className="py-2.5 px-3 font-mono font-bold uppercase text-[10px] text-blue-600 dark:text-blue-400">
+                                  {item.entity_type}
+                                </td>
+                                <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-white">
+                                  {item.entity_label}
+                                </td>
+                                <td className="py-2.5 px-3 text-slate-500 dark:text-slate-400">
+                                  {item.deleted_by || "—"}
+                                </td>
+                                <td className="py-2.5 px-3 text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                                  {item.deleted_at ? new Date(item.deleted_at).toLocaleString() : "—"}
+                                </td>
+                                <td className="py-2.5 px-3">
+                                  {item.restored_at ? (
+                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                                      Reloaded
+                                    </span>
+                                  ) : (
+                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
+                                      Recoverable
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="py-2.5 px-3 text-right">
+                                  {!item.restored_at && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRestoreSingleBackup(item.id)}
+                                      disabled={restoringBackupId === item.id}
+                                      className="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold transition"
+                                    >
+                                      {restoringBackupId === item.id ? "Reloading..." : "Reload Back"}
+                                    </button>
+                                  )}
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
