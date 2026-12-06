@@ -6,6 +6,7 @@ import {
   SortSelect,
   PaginationBar,
 } from "../components/ListControls";
+import { TableSkeletonRows } from "../components/Skeleton";
 import {
   ShieldCheck,
   Truck,
@@ -82,6 +83,7 @@ const NAV_TAB_LABELS = {
   coupons: "Discounts & Coupons",
   customers: "Customer CRM",
   users: "Staff & Users",
+  activity_logs: "Login Activity Log",
   analytics: "Sales & Analytics",
   store_settings: "Store Settings",
   profile: "Admin Profile",
@@ -196,6 +198,34 @@ export default function AdminDashboard() {
     reports: true,
     settings: true,
   });
+
+  const [activityLogs, setActivityLogs] = useState([]);
+  const [loadingActivityLogs, setLoadingActivityLogs] = useState(false);
+
+  const fetchActivityLogs = useCallback(async () => {
+    const token = localStorage.getItem("omni_admin_token");
+    if (!token) return;
+    setLoadingActivityLogs(true);
+    try {
+      const res = await fetch(`${API_BASE}/auth/activity-logs?limit=150`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setActivityLogs(Array.isArray(data) ? data : []);
+      }
+    } catch (err) {
+      console.error("Failed to fetch login activity logs:", err);
+    } finally {
+      setLoadingActivityLogs(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeTab === "activity_logs") {
+      fetchActivityLogs();
+    }
+  }, [activeTab, fetchActivityLogs]);
 
   const navigateToTab = (tab, group) => {
     setActiveTab(tab);
@@ -2272,6 +2302,20 @@ export default function AdminDashboard() {
                 <span className="sidebar-badge ml-auto text-xs text-slate-400 font-semibold">{(usersList || []).length}</span>
               </button>
             )}
+            {currentUser?.role === "admin" && (
+              <button
+                title="Login Activity Log"
+                onClick={() => navigateToTab("activity_logs", "management")}
+                className={`w-full flex items-center space-x-3 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
+                  activeTab === "activity_logs"
+                    ? "bg-blue-600 text-white shadow-md shadow-blue-500/25"
+                    : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                }`}
+              >
+                <Shield className="w-4 h-4 text-amber-500" />
+                <span className="sidebar-label">Activity Log</span>
+              </button>
+            )}
               </div>
             </details>
 
@@ -4253,6 +4297,97 @@ export default function AdminDashboard() {
           {/* TAB: PROFILE & ACCOUNT */}
           
           {/* TAB: USERS & STAFF MANAGEMENT */}
+          {activeTab === "activity_logs" && currentUser?.role === "admin" && (
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+                    Login Activity Log
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Track who logged into the system, their role, method, IP address, and status.
+                  </p>
+                </div>
+                <button
+                  onClick={fetchActivityLogs}
+                  disabled={loadingActivityLogs}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold shadow-sm transition-all"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${loadingActivityLogs ? "animate-spin" : ""}`} />
+                  <span>{loadingActivityLogs ? "Refreshing..." : "Refresh"}</span>
+                </button>
+              </div>
+
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        <th className="py-3 px-4 font-semibold">User / Email</th>
+                        <th className="py-3 px-4 font-semibold">Role</th>
+                        <th className="py-3 px-4 font-semibold">Method</th>
+                        <th className="py-3 px-4 font-semibold">Status</th>
+                        <th className="py-3 px-4 font-semibold">IP Address</th>
+                        <th className="py-3 px-4 font-semibold">Time</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                      {loadingActivityLogs && activityLogs.length === 0 ? (
+                        <TableSkeletonRows rows={6} columns={6} />
+                      ) : activityLogs.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="py-10 text-center text-slate-400">
+                            No login activity recorded yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        activityLogs.map((log) => (
+                          <tr key={log.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+                            <td className="py-3 px-4">
+                              <div className="font-semibold text-slate-900 dark:text-white">
+                                {log.full_name || "Unknown User"}
+                              </div>
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                                {log.email}
+                              </div>
+                            </td>
+                            <td className="py-3 px-4">
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 capitalize">
+                                {log.role || "unknown"}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 capitalize text-slate-600 dark:text-slate-300">
+                              {log.login_method}
+                            </td>
+                            <td className="py-3 px-4">
+                              <span
+                                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold capitalize ${
+                                  log.status === "success"
+                                    ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300"
+                                    : log.status === "blocked"
+                                      ? "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300"
+                                      : "bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300"
+                                }`}
+                              >
+                                {log.status}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                              {log.ip_address || "—"}
+                            </td>
+                            <td className="py-3 px-4 text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                              {log.created_at ? new Date(log.created_at).toLocaleString() : "—"}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
           {activeTab === "users" && currentUser?.role === "admin" && (
             <div className="space-y-6">
               {/* Header */}
