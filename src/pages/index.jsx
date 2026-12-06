@@ -390,10 +390,14 @@ export default function AdminDashboard() {
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setStorageSettings((prev) => ({ ...prev, ...data }));
+        const dbLabel =
+          data.storage_provider === "google_sheets"
+            ? "Google Sheets"
+            : "Neon PostgreSQL";
         showToast(
           data.sync_counts
-            ? `Storage updated & synced (${data.sync_counts.orders} orders, ${data.sync_counts.products} products) to Google Sheet!`
-            : "Storage settings saved!",
+            ? `បានភ្ជាប់ទៅកាន់ ${dbLabel} រួចរាល់! (Synced ${data.sync_counts.orders} orders, ${data.sync_counts.products} products)`
+            : `បានភ្ជាប់ទៅកាន់ ${dbLabel} រួចរាល់!`,
           "success"
         );
       } else {
@@ -4564,7 +4568,21 @@ export default function AdminDashboard() {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold border ${
+                          storageSettings.storage_provider === "google_sheets"
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/60"
+                            : "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800/60"
+                        }`}
+                      >
+                        <span>
+                          Active DB:{" "}
+                          {storageSettings.storage_provider === "google_sheets"
+                            ? "Google Sheets"
+                            : "Neon PostgreSQL"}
+                        </span>
+                      </span>
                       <span
                         className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold ${
                           storageSettings.credentials_configured
@@ -4679,12 +4697,16 @@ export default function AdminDashboard() {
                               name="storage_provider"
                               value="neon"
                               checked={storageSettings.storage_provider === "neon"}
-                              onChange={() =>
+                              onChange={() => {
                                 setStorageSettings({
                                   ...storageSettings,
                                   storage_provider: "neon",
-                                })
-                              }
+                                });
+                                showToast(
+                                  "បានជ្រើសរើស Neon PostgreSQL — ចុច Save ដើម្បីភ្ជាប់",
+                                  "info"
+                                );
+                              }}
                               className="mt-1 text-blue-600"
                             />
                             <div className="min-w-0">
@@ -4709,12 +4731,16 @@ export default function AdminDashboard() {
                               name="storage_provider"
                               value="google_sheets"
                               checked={storageSettings.storage_provider === "google_sheets"}
-                              onChange={() =>
+                              onChange={() => {
                                 setStorageSettings({
                                   ...storageSettings,
                                   storage_provider: "google_sheets",
-                                })
-                              }
+                                });
+                                showToast(
+                                  "បានជ្រើសរើស Google Sheets Mode — ចុច Save ដើម្បីភ្ជាប់",
+                                  "info"
+                                );
+                              }}
                               className="mt-1 text-emerald-600"
                             />
                             <div className="min-w-0">
