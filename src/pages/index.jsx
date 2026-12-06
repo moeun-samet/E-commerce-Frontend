@@ -397,8 +397,11 @@ export default function AdminDashboard() {
     }
   }, [activeTab, currentUser?.role, fetchStorageSettings]);
 
-  const handleSaveStorageSettings = async (e) => {
-    e.preventDefault();
+  const saveStorageConfig = async (
+    nextProvider,
+    nextUrl,
+    nextAutoSync
+  ) => {
     const token = localStorage.getItem("omni_admin_token");
     if (!token) return;
     setSavingStorage(true);
@@ -410,9 +413,9 @@ export default function AdminDashboard() {
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          storage_provider: storageSettings.storage_provider,
-          google_sheet_url: storageSettings.google_sheet_url,
-          auto_sync_sheets: storageSettings.auto_sync_sheets,
+          storage_provider: nextProvider,
+          google_sheet_url: nextUrl,
+          auto_sync_sheets: nextAutoSync,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -436,6 +439,15 @@ export default function AdminDashboard() {
     } finally {
       setSavingStorage(false);
     }
+  };
+
+  const handleSaveStorageSettings = async (e) => {
+    e.preventDefault();
+    await saveStorageConfig(
+      storageSettings.storage_provider,
+      storageSettings.google_sheet_url,
+      storageSettings.auto_sync_sheets
+    );
   };
 
   const handleSyncStorageNow = async () => {
@@ -4726,14 +4738,15 @@ export default function AdminDashboard() {
                               value="neon"
                               checked={storageSettings.storage_provider === "neon"}
                               onChange={() => {
-                                setStorageSettings({
-                                  ...storageSettings,
+                                setStorageSettings((prev) => ({
+                                  ...prev,
                                   storage_provider: "neon",
                                   auto_sync_sheets: false,
-                                });
-                                showToast(
-                                  "បានជ្រើសរើស Neon PostgreSQL — ចុច Save ដើម្បីភ្ជាប់",
-                                  "info"
+                                }));
+                                saveStorageConfig(
+                                  "neon",
+                                  storageSettings.google_sheet_url,
+                                  false
                                 );
                               }}
                               className="mt-1 text-blue-600"
@@ -4761,15 +4774,23 @@ export default function AdminDashboard() {
                               value="google_sheets"
                               checked={storageSettings.storage_provider === "google_sheets"}
                               onChange={() => {
-                                setStorageSettings({
-                                  ...storageSettings,
+                                setStorageSettings((prev) => ({
+                                  ...prev,
                                   storage_provider: "google_sheets",
                                   auto_sync_sheets: true,
-                                });
-                                showToast(
-                                  "បានជ្រើសរើស Google Sheets Mode — ចុច Save ដើម្បីភ្ជាប់",
-                                  "info"
-                                );
+                                }));
+                                if (storageSettings.google_sheet_url?.trim()) {
+                                  saveStorageConfig(
+                                    "google_sheets",
+                                    storageSettings.google_sheet_url,
+                                    true
+                                  );
+                                } else {
+                                  showToast(
+                                    "សូមបញ្ចូល Google Sheet Link ជាមុន រួចចុច Save",
+                                    "info"
+                                  );
+                                }
                               }}
                               className="mt-1 text-emerald-600"
                             />
