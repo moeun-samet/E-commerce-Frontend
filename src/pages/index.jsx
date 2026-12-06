@@ -6,7 +6,12 @@ import {
   SortSelect,
   PaginationBar,
 } from "../components/ListControls";
-import { TableSkeletonRows } from "../components/Skeleton";
+import {
+  DashboardCardsSkeleton,
+  ListCardsSkeleton,
+  ProductGridSkeleton,
+  TableSkeletonRows,
+} from "../components/Skeleton";
 import {
   ShieldCheck,
   Truck,
@@ -276,7 +281,7 @@ export default function AdminDashboard() {
   const [searchQuery, setSearchQuery] = useState("");
   const [orderSortBy, setOrderSortBy] = useState("newest");
   const [orderPage, setOrderPage] = useState(1);
-  const [orderPageSize, setOrderPageSize] = useState(10);
+  const [orderPageSize, setOrderPageSize] = useState(8);
 
   // Assign Driver Modal
   const [selectedOrderForDriver, setSelectedOrderForDriver] = useState(null);
@@ -2424,6 +2429,9 @@ export default function AdminDashboard() {
           className="min-w-0 flex-1 p-3 sm:p-5 lg:p-8 overflow-y-auto animate-tab-enter"
         >
           {/* Top Quick Stats Bar */}
+          {loadingDashboard ? (
+            <DashboardCardsSkeleton count={4} />
+          ) : (
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
             <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm hover:border-emerald-400 transition">
               <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
@@ -2494,6 +2502,7 @@ export default function AdminDashboard() {
               <p className="text-[11px] text-slate-400 mt-1">Multi-branch GPS enabled</p>
             </div>
           </div>
+          )}
 
           {/* TAB: DISPATCHER */}
           {activeTab === "dispatcher" && (
@@ -2611,19 +2620,19 @@ export default function AdminDashboard() {
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
                         <tr className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                          <th className="p-4">Order ID & Date</th>
-                          <th className="p-4">Delivery Destination</th>
-                          <th className="p-4">Items Summary</th>
-                          <th className="p-4">Payment</th>
-                          <th className="p-4">Assigned Rider</th>
-                          <th className="p-4">Status</th>
-                          <th className="p-4 text-right">Actions</th>
+                          <th className="py-2.5 px-3 whitespace-nowrap">Order ID & Date</th>
+                          <th className="py-2.5 px-3">Delivery Destination</th>
+                          <th className="py-2.5 px-3">Items Summary</th>
+                          <th className="py-2.5 px-3 whitespace-nowrap">Payment</th>
+                          <th className="py-2.5 px-3 whitespace-nowrap">Assigned Rider</th>
+                          <th className="py-2.5 px-3 whitespace-nowrap">Status</th>
+                          <th className="py-2.5 px-3 text-right whitespace-nowrap">Actions</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
                         {paginatedOrders.map((order) => (
                           <tr key={order.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition">
-                            <td className="p-4">
+                            <td className="py-2.5 px-3 whitespace-nowrap">
                               <p className="font-bold text-sm text-slate-900 dark:text-white">#{order.id}</p>
                               <span className="inline-block px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                                 {order.order_type || "DELIVERY"}
@@ -2634,7 +2643,7 @@ export default function AdminDashboard() {
                               </p>
                             </td>
 
-                            <td className="p-4 max-w-xs">
+                            <td className="py-2.5 px-3 max-w-[210px]">
                               <a
                                 href={
                                   order.delivery_latitude != null && order.delivery_longitude != null
@@ -2663,13 +2672,13 @@ export default function AdminDashboard() {
                                 <span>{order.contact_phone}</span>
                               </p>
                               {order.delivery_note && (
-                                <p className="text-[10px] text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded mt-1 inline-block">
+                                <p className="text-[10px] text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded mt-1 line-clamp-1 max-w-[190px]" title={order.delivery_note}>
                                   Note: {order.delivery_note}
                                 </p>
                               )}
                             </td>
 
-                            <td className="p-4">
+                            <td className="py-2.5 px-3 max-w-[190px]">
                               <div className="space-y-1">
                                 {order.items?.map((it, idx) => (
                                   <div key={idx} className="flex items-center space-x-1.5 text-slate-800 dark:text-slate-200">
@@ -2680,7 +2689,7 @@ export default function AdminDashboard() {
                               </div>
                             </td>
 
-                            <td className="p-4">
+                            <td className="py-2.5 px-3 whitespace-nowrap">
                               <p className="font-bold text-slate-900 dark:text-white text-sm">
                                 ${order.total_amount.toFixed(2)}
                               </p>
@@ -2690,7 +2699,7 @@ export default function AdminDashboard() {
                               </span>
                             </td>
 
-                            <td className="p-4">
+                            <td className="py-2.5 px-3 whitespace-nowrap">
                               {order.driver_name ? (
                                 <div className="space-y-1">
                                   <p className="font-semibold text-slate-800 dark:text-slate-200 flex items-center space-x-1">
@@ -2945,6 +2954,9 @@ export default function AdminDashboard() {
                   </div>
 
                   {/* Products Grid */}
+                  {loadingDashboard && posFilteredProducts.length === 0 ? (
+                    <ProductGridSkeleton count={6} />
+                  ) : (
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 max-h-[600px] overflow-y-auto pr-1">
                     {posFilteredProducts.map((p) => (
                       <div
@@ -2979,6 +2991,7 @@ export default function AdminDashboard() {
                       </div>
                     ))}
                   </div>
+                  )}
                 </div>
 
                 {/* Right (POS Cart & Bill Summary) */}
@@ -3167,7 +3180,9 @@ export default function AdminDashboard() {
               </div>
 
               {/* Kitchen Tickets Grid */}
-              {kdsTickets.length === 0 ? (
+              {loadingDashboard && kdsTickets.length === 0 ? (
+                <ListCardsSkeleton count={6} />
+              ) : kdsTickets.length === 0 ? (
                 <div className="py-16 text-center bg-white dark:bg-slate-900 rounded-3xl border border-dashed border-slate-200 dark:border-slate-800 p-8">
                   <Flame className="w-12 h-12 text-slate-300 dark:text-slate-700 mx-auto mb-2" />
                   <p className="font-bold text-slate-700 dark:text-slate-300">No active kitchen orders</p>
@@ -3321,7 +3336,9 @@ export default function AdminDashboard() {
                 </div>
               </div>
 
-              {filteredRiders.length === 0 ? (
+              {loadingDashboard && filteredRiders.length === 0 ? (
+                <ListCardsSkeleton count={4} />
+              ) : filteredRiders.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center text-sm text-slate-500">
                   No active driver accounts found. Admins can create driver accounts in Staff & Users.
                 </div>
@@ -3496,6 +3513,9 @@ export default function AdminDashboard() {
 
               {/* VIEW MODE 1: GRID */}
               {productViewMode === "grid" && (
+                loadingDashboard && productsCtrl.pagedItems.length === 0 ? (
+                  <ProductGridSkeleton count={8} />
+                ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
                   {productsCtrl.pagedItems.map((p) => {
                     const margin =
@@ -3575,6 +3595,7 @@ export default function AdminDashboard() {
                     );
                   })}
                 </div>
+                )
               )}
 
               {/* VIEW MODE 2: TABLE */}
@@ -3715,6 +3736,9 @@ export default function AdminDashboard() {
                 </div>
               </div>
 
+              {loadingDashboard && categoriesCtrl.pagedItems.length === 0 ? (
+                <ListCardsSkeleton count={4} />
+              ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
                 {categoriesCtrl.pagedItems.map((c) => {
                   const itemCount = products.filter((p) => p.category === c.name).length;
@@ -3758,6 +3782,7 @@ export default function AdminDashboard() {
                   );
                 })}
               </div>
+              )}
               <PaginationBar
                 page={categoriesCtrl.page}
                 totalPages={categoriesCtrl.totalPages}
@@ -3819,6 +3844,9 @@ export default function AdminDashboard() {
                 </div>
               </div>
 
+              {loadingDashboard && branchesCtrl.pagedItems.length === 0 ? (
+                <ListCardsSkeleton count={3} />
+              ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 {branchesCtrl.pagedItems.map((b) => (
                   <div key={b.id} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm flex flex-col justify-between hover:border-blue-400 transition">
@@ -3874,6 +3902,7 @@ export default function AdminDashboard() {
                   </div>
                 ))}
               </div>
+              )}
               <PaginationBar
                 page={branchesCtrl.page}
                 totalPages={branchesCtrl.totalPages}
@@ -3925,6 +3954,9 @@ export default function AdminDashboard() {
                 </div>
               </div>
 
+              {loadingDashboard && couponsCtrl.pagedItems.length === 0 ? (
+                <ListCardsSkeleton count={4} />
+              ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-5">
                 {couponsCtrl.pagedItems.map((c) => (
                   <div key={c.id} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm flex flex-col justify-between hover:border-rose-400 transition">
@@ -3959,6 +3991,7 @@ export default function AdminDashboard() {
                   </div>
                 ))}
               </div>
+              )}
               <PaginationBar
                 page={couponsCtrl.page}
                 totalPages={couponsCtrl.totalPages}
@@ -4028,7 +4061,9 @@ export default function AdminDashboard() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
-                      {customersCtrl.pagedItems.map((c, idx) => (
+                      {loadingDashboard && customersCtrl.pagedItems.length === 0 ? (
+                        <TableSkeletonRows rows={5} columns={6} />
+                      ) : customersCtrl.pagedItems.map((c, idx) => (
                         <tr key={idx} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition">
                           <td className="p-4">
                             <p className="font-bold text-slate-900 dark:text-white text-sm">{c.name}</p>
@@ -4517,7 +4552,9 @@ export default function AdminDashboard() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
-                      {(filteredUsers || []).length === 0 ? (
+                      {loadingDashboard && (filteredUsers || []).length === 0 ? (
+                        <TableSkeletonRows rows={5} columns={6} />
+                      ) : (filteredUsers || []).length === 0 ? (
                         <tr>
                           <td colSpan={6} className="py-12 text-center text-slate-400">
                             <Users className="w-8 h-8 mx-auto mb-2 opacity-40" />
