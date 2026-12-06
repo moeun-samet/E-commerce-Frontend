@@ -2088,7 +2088,7 @@ export default function AdminDashboard() {
           data-collapsed={sidebarCollapsed}
           className={`hidden md:flex ${
             sidebarCollapsed ? "w-[76px] px-3" : "w-64 px-4"
-          } bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 py-4 flex-col justify-between flex-shrink-0 overflow-y-auto transition-[width,padding] duration-200`}
+          } sticky top-[73px] h-[calc(100vh-73px)] bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 py-3 flex-col justify-between flex-shrink-0 overflow-y-auto transition-[width,padding] duration-200`}
         >
           <div className="space-y-1">
             <div className={`mb-3 flex items-center ${sidebarCollapsed ? "justify-center" : "justify-between px-1"}`}>
