@@ -197,6 +197,7 @@ export default function AdminDashboard() {
   // 'dispatcher' | 'pos' | 'kds' | 'riders' | 'products' | 'categories' | 'branches' | 'coupons' | 'customers' | 'analytics' | 'store_settings' | 'profile'
   const [activeTab, setActiveTab] = useState("dispatcher");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [openNavGroups, setOpenNavGroups] = useState({
     operations: true,
     management: true,
@@ -2040,54 +2041,6 @@ export default function AdminDashboard() {
         </div>
       </header>
 
-      <nav
-        aria-label="Dashboard navigation"
-        className="flex md:hidden gap-1.5 overflow-x-auto border-b border-slate-200 bg-gradient-to-b from-white to-slate-50 px-3 py-2.5 shadow-sm dark:border-slate-800 dark:from-slate-900 dark:to-slate-950"
-      >
-        {[
-          { key: "dispatcher", label: "Orders", icon: Truck },
-          { key: "pos", label: "POS", icon: Monitor },
-          { key: "kds", label: "Kitchen", icon: Utensils },
-          { key: "riders", label: "Riders", icon: Bike },
-          { key: "products", label: "Products", icon: Package },
-          { key: "categories", label: "Categories", icon: Layers },
-          { key: "branches", label: "Branches", icon: Store },
-          { key: "coupons", label: "Coupons", icon: Ticket },
-          { key: "customers", label: "Customers", icon: Users },
-          { key: "analytics", label: "Reports", icon: BarChart3 },
-          { key: "store_settings", label: "Settings", icon: Settings },
-          ...(currentUser?.role === "admin"
-            ? [{ key: "users", label: "Staff", icon: UserCheck }]
-            : []),
-        ].map(({ key, label, icon: Icon }) => (
-          <button
-            key={key}
-            type="button"
-            aria-current={activeTab === key ? "page" : undefined}
-            onClick={() =>
-              navigateToTab(
-                key,
-                ["dispatcher", "pos", "kds", "riders", "products"].includes(key)
-                  ? "operations"
-                  : ["categories", "branches", "coupons", "customers", "users"].includes(key)
-                    ? "management"
-                    : ["analytics"].includes(key)
-                      ? "reports"
-                      : "settings",
-              )
-            }
-            className={`flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-2 text-[11px] font-semibold transition-all ${
-              activeTab === key
-                ? "border-blue-600 bg-blue-600 text-white shadow-md shadow-blue-600/20"
-                : "border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-blue-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-blue-800 dark:hover:bg-blue-950/40"
-            }`}
-          >
-            <Icon className="h-4 w-4" />
-            <span>{label}</span>
-          </button>
-        ))}
-      </nav>
-
       {/* Main Workspace */}
       <div className="flex min-w-0 flex-1 overflow-hidden">
         {/* Modern Sidebar */}
@@ -2426,7 +2379,7 @@ export default function AdminDashboard() {
         {/* Content Area */}
         <main
           key={activeTab}
-          className="min-w-0 flex-1 p-3 sm:p-5 lg:p-8 overflow-y-auto animate-tab-enter"
+          className="min-w-0 flex-1 h-full p-3 pb-24 sm:p-5 sm:pb-24 md:pb-8 lg:p-8 overflow-y-auto animate-tab-enter"
         >
           {/* Top Quick Stats Bar */}
           {loadingDashboard ? (
@@ -6289,6 +6242,125 @@ export default function AdminDashboard() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile App-Style Floating Bottom Navigation Bar */}
+      <nav
+        aria-label="Mobile app navigation"
+        className="md:hidden fixed bottom-3 left-3 right-3 z-40 rounded-3xl border border-white/60 dark:border-white/15 bg-white/85 dark:bg-slate-900/85 backdrop-blur-2xl shadow-[0_12px_36px_-8px_rgba(15,23,42,0.28)] px-2 py-1.5 flex items-center justify-around"
+      >
+        {[
+          { key: "dispatcher", label: "Orders", icon: Truck },
+          { key: "pos", label: "POS", icon: Monitor },
+          { key: "kds", label: "Kitchen", icon: Utensils },
+          { key: "products", label: "Menu", icon: Package },
+        ].map(({ key, label, icon: Icon }) => {
+          const isActive = activeTab === key && !mobileMoreOpen;
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={() => {
+                setMobileMoreOpen(false);
+                navigateToTab(key, "operations");
+              }}
+              className={`flex flex-col items-center justify-center gap-0.5 px-3.5 py-1.5 rounded-2xl transition-all ${
+                isActive
+                  ? "bg-blue-600 text-white shadow-md shadow-blue-600/30 scale-[1.03]"
+                  : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              <span className="text-[10px] font-semibold leading-tight">{label}</span>
+            </button>
+          );
+        })}
+
+        <button
+          type="button"
+          onClick={() => setMobileMoreOpen((prev) => !prev)}
+          className={`flex flex-col items-center justify-center gap-0.5 px-3.5 py-1.5 rounded-2xl transition-all ${
+            mobileMoreOpen ||
+            !["dispatcher", "pos", "kds", "products"].includes(activeTab)
+              ? "bg-blue-600 text-white shadow-md shadow-blue-600/30 scale-[1.03]"
+              : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+          }`}
+        >
+          <LayoutGrid className="w-4 h-4" />
+          <span className="text-[10px] font-semibold leading-tight">More</span>
+        </button>
+      </nav>
+
+      {/* Mobile App "More" Bottom Sheet */}
+      {mobileMoreOpen && (
+        <div
+          className="md:hidden fixed inset-0 z-50 flex items-end bg-slate-950/50 backdrop-blur-sm"
+          onClick={() => setMobileMoreOpen(false)}
+        >
+          <div
+            className="w-full rounded-t-3xl bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 p-5 pb-8 shadow-2xl space-y-4 max-h-[82vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mx-auto h-1.5 w-12 rounded-full bg-slate-300 dark:bg-slate-700" />
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                All Workspace Features
+              </h3>
+              <button
+                type="button"
+                onClick={() => setMobileMoreOpen(false)}
+                className="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2.5">
+              {[
+                { key: "riders", label: "Riders", icon: Bike, group: "operations" },
+                { key: "categories", label: "Categories", icon: Layers, group: "management" },
+                { key: "branches", label: "Branches", icon: Store, group: "management" },
+                { key: "coupons", label: "Coupons", icon: Ticket, group: "management" },
+                { key: "customers", label: "Customers", icon: Users, group: "management" },
+                ...(currentUser?.role === "admin"
+                  ? [
+                      { key: "users", label: "Staff", icon: UserCheck, group: "management" },
+                      { key: "activity_logs", label: "Activity Log", icon: ShieldCheck, group: "management" },
+                    ]
+                  : []),
+                { key: "analytics", label: "Reports", icon: BarChart3, group: "reports" },
+                { key: "store_settings", label: "Settings", icon: Settings, group: "settings" },
+                { key: "profile", label: "Profile", icon: User, group: "settings" },
+              ].map(({ key, label, icon: Icon, group }) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => {
+                    navigateToTab(key, group);
+                    setMobileMoreOpen(false);
+                  }}
+                  className={`flex flex-col items-center justify-center gap-1.5 rounded-2xl border p-3 text-center transition-all ${
+                    activeTab === key
+                      ? "border-blue-600 bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300"
+                      : "border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 text-slate-700 dark:text-slate-200"
+                  }`}
+                >
+                  <Icon className="w-5 h-5" />
+                  <span className="text-[11px] font-semibold leading-tight">{label}</span>
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full flex items-center justify-center gap-2 rounded-2xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/40 py-3 text-xs font-bold text-rose-600 dark:text-rose-400"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Logout Session</span>
+            </button>
           </div>
         </div>
       )}
