@@ -1895,7 +1895,7 @@ export default function AdminDashboard() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors duration-200 flex flex-col">
+    <div className="h-screen overflow-hidden bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors duration-200 flex flex-col">
       <Head>
         <title>Multi Shop - POS &amp; Delivery Dashboard</title>
         <link rel="icon" href="/favicon.ico" />
@@ -1916,7 +1916,7 @@ export default function AdminDashboard() {
       )}
 
       {/* Top Enterprise Header */}
-      <header className="relative sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-slate-200/80 bg-white/95 px-3 py-2.5 shadow-sm backdrop-blur-xl dark:border-slate-800/80 dark:bg-slate-950/90 sm:px-5 lg:px-7">
+      <header className="relative shrink-0 z-30 flex items-center justify-between gap-2 border-b border-slate-200/80 bg-white/95 px-3 py-2.5 shadow-sm backdrop-blur-xl dark:border-slate-800/80 dark:bg-slate-950/90 sm:px-5 lg:px-7">
         <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-blue-500/60 to-transparent" />
         <div className="flex min-w-0 items-center space-x-2 sm:space-x-3">
           <img
@@ -2089,13 +2089,13 @@ export default function AdminDashboard() {
       </nav>
 
       {/* Main Workspace */}
-      <div className="flex min-w-0 flex-1 h-[calc(100vh-73px)] overflow-hidden">
+      <div className="flex min-w-0 flex-1 overflow-hidden">
         {/* Modern Sidebar */}
         <aside
           data-collapsed={sidebarCollapsed}
           className={`hidden md:flex ${
             sidebarCollapsed ? "w-[76px] px-3" : "w-64 px-4"
-          } sticky top-[73px] h-[calc(100vh-73px)] bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 py-3 flex-col justify-between flex-shrink-0 overflow-y-auto transition-[width,padding] duration-200`}
+          } h-full bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 py-3 flex-col justify-between flex-shrink-0 overflow-y-auto transition-[width,padding] duration-200`}
         >
           <div className="space-y-1">
             <div className={`mb-3 flex items-center ${sidebarCollapsed ? "justify-center" : "justify-between px-1"}`}>
