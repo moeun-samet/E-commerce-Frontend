@@ -308,6 +308,19 @@ export default function AdminDashboard() {
   const [activityLogs, setActivityLogs] = useState([]);
   const [loadingActivityLogs, setLoadingActivityLogs] = useState(false);
   const [loadingDashboard, setLoadingDashboard] = useState(true);
+  const [storageSettings, setStorageSettings] = useState({
+    storage_provider: "neon",
+    google_sheet_url: "",
+    google_sheet_id: "",
+    auto_sync_sheets: true,
+    bot_email: "attendance-bot@student-attendance-512002.iam.gserviceaccount.com",
+    credentials_configured: false,
+    last_synced_at: null,
+    last_sync_status: null,
+    last_sync_error: null,
+  });
+  const [savingStorage, setSavingStorage] = useState(false);
+  const [syncingStorage, setSyncingStorage] = useState(false);
 
   const fetchActivityLogs = useCallback(async () => {
     const token = localStorage.getItem("omni_admin_token");
@@ -333,6 +346,91 @@ export default function AdminDashboard() {
       fetchActivityLogs();
     }
   }, [activeTab, fetchActivityLogs]);
+
+  const fetchStorageSettings = useCallback(async () => {
+    const token = localStorage.getItem("omni_admin_token");
+    if (!token || currentUser?.role !== "admin") return;
+    try {
+      const res = await fetch(`${API_BASE}/storage-settings`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setStorageSettings((prev) => ({ ...prev, ...data }));
+      }
+    } catch (err) {
+      console.error("Failed to fetch storage settings:", err);
+    }
+  }, [currentUser?.role]);
+
+  useEffect(() => {
+    if (activeTab === "store_settings" && currentUser?.role === "admin") {
+      fetchStorageSettings();
+    }
+  }, [activeTab, currentUser?.role, fetchStorageSettings]);
+
+  const handleSaveStorageSettings = async (e) => {
+    e.preventDefault();
+    const token = localStorage.getItem("omni_admin_token");
+    if (!token) return;
+    setSavingStorage(true);
+    try {
+      const res = await fetch(`${API_BASE}/storage-settings`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          storage_provider: storageSettings.storage_provider,
+          google_sheet_url: storageSettings.google_sheet_url,
+          auto_sync_sheets: storageSettings.auto_sync_sheets,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setStorageSettings((prev) => ({ ...prev, ...data }));
+        showToast(
+          data.sync_counts
+            ? `Storage updated & synced (${data.sync_counts.orders} orders, ${data.sync_counts.products} products) to Google Sheet!`
+            : "Storage settings saved!",
+          "success"
+        );
+      } else {
+        showToast(data.detail || "Failed to save storage settings", "error");
+      }
+    } catch {
+      showToast("Network error saving storage settings", "error");
+    } finally {
+      setSavingStorage(false);
+    }
+  };
+
+  const handleSyncStorageNow = async () => {
+    const token = localStorage.getItem("omni_admin_token");
+    if (!token) return;
+    setSyncingStorage(true);
+    try {
+      const res = await fetch(`${API_BASE}/storage-settings/sync`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setStorageSettings((prev) => ({ ...prev, ...data }));
+        showToast(
+          `Synced ${data.sync_counts?.orders ?? 0} orders & ${data.sync_counts?.products ?? 0} products to Google Sheet!`,
+          "success"
+        );
+      } else {
+        showToast(data.detail || "Sync failed", "error");
+      }
+    } catch {
+      showToast("Network error syncing to Google Sheet", "error");
+    } finally {
+      setSyncingStorage(false);
+    }
+  };
 
   const hasTabAccess = useCallback(
     (tabKey) => {
@@ -4447,6 +4545,184 @@ export default function AdminDashboard() {
                   </div>
                 </form>
               </div>
+
+              {currentUser?.role === "admin" && (
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+                    <div>
+                      <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                        <ShieldCheck className="w-5 h-5 text-emerald-600" />
+                        <span>Database &amp; Google Sheets Storage (Admin Only)</span>
+                      </h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        Switch between Neon PostgreSQL and Google Sheets, and auto-sync all POS data to your Sheet.
+                      </p>
+                    </div>
+                    <span
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                        storageSettings.credentials_configured
+                          ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                          : "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
+                      }`}
+                    >
+                      {storageSettings.credentials_configured
+                        ? "Google Key Ready"
+                        : "Set GOOGLE_SERVICE_ACCOUNT_JSON on Render"}
+                    </span>
+                  </div>
+
+                  {/* Step 1: Share Google Sheet with Bot Email */}
+                  <div className="rounded-2xl border border-emerald-200/80 dark:border-emerald-900/50 bg-emerald-50/40 dark:bg-emerald-950/20 p-4 space-y-3 text-xs">
+                    <div className="flex items-center gap-2 font-bold text-emerald-700 dark:text-emerald-300">
+                      <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-white text-[11px]">
+                        1
+                      </span>
+                      <span>របៀបរៀបចំ Google Sheet (Share Bot Email as Editor)</span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2.5">
+                      <code className="font-mono text-[11px] text-slate-800 dark:text-slate-200 break-all">
+                        {storageSettings.bot_email}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(storageSettings.bot_email);
+                          showToast("Copied Bot Email!", "success");
+                        }}
+                        className="shrink-0 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold transition"
+                      >
+                        Copy Email
+                      </button>
+                    </div>
+
+                    <ol className="list-decimal list-inside space-y-1 text-slate-600 dark:text-slate-300">
+                      <li>បើក Google Sheets រួចបង្កើត Sheet ថ្មីមួយ។</li>
+                      <li>ចុចប៊ូតុង <strong>Share</strong> រួច Paste អ៊ីមែល Bot ខាងលើជា <strong>Editor</strong>។</li>
+                      <li>ចម្លង <strong>Link (URL)</strong> ឬ ID នៃ Google Sheet មកដាក់ខាងក្រោម។</li>
+                    </ol>
+                  </div>
+
+                  {/* Step 2: Storage Mode & Connect Sheet */}
+                  <form onSubmit={handleSaveStorageSettings} className="space-y-4 text-xs">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <label
+                        className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition ${
+                          storageSettings.storage_provider === "neon"
+                            ? "border-blue-600 bg-blue-50/70 dark:bg-blue-950/40"
+                            : "border-slate-200 dark:border-slate-700"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="storage_provider"
+                          value="neon"
+                          checked={storageSettings.storage_provider === "neon"}
+                          onChange={() =>
+                            setStorageSettings({ ...storageSettings, storage_provider: "neon" })
+                          }
+                          className="mt-0.5 text-blue-600"
+                        />
+                        <div>
+                          <p className="font-bold text-slate-900 dark:text-white">Neon PostgreSQL (Fast Primary)</p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            Recommended for fast POS &amp; Mobile App + optional auto-sync to Google Sheet.
+                          </p>
+                        </div>
+                      </label>
+
+                      <label
+                        className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition ${
+                          storageSettings.storage_provider === "google_sheets"
+                            ? "border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/40"
+                            : "border-slate-200 dark:border-slate-700"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="storage_provider"
+                          value="google_sheets"
+                          checked={storageSettings.storage_provider === "google_sheets"}
+                          onChange={() =>
+                            setStorageSettings({
+                              ...storageSettings,
+                              storage_provider: "google_sheets",
+                            })
+                          }
+                          className="mt-0.5 text-emerald-600"
+                        />
+                        <div>
+                          <p className="font-bold text-slate-900 dark:text-white">Google Sheets Mode</p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            Sync and mirror all Orders, Products, Categories, Branches &amp; Users to Sheet.
+                          </p>
+                        </div>
+                      </label>
+                    </div>
+
+                    <div>
+                      <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                        បញ្ចូល Google Sheet Link ឬ ID
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="https://docs.google.com/spreadsheets/d/..."
+                        value={storageSettings.google_sheet_url}
+                        onChange={(e) =>
+                          setStorageSettings({
+                            ...storageSettings,
+                            google_sheet_url: e.target.value,
+                          })
+                        }
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-mono text-[11px]"
+                      />
+                    </div>
+
+                    <label className="flex items-center space-x-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={storageSettings.auto_sync_sheets}
+                        onChange={(e) =>
+                          setStorageSettings({
+                            ...storageSettings,
+                            auto_sync_sheets: e.target.checked,
+                          })
+                        }
+                        className="w-4 h-4 rounded text-emerald-600"
+                      />
+                      <span className="font-semibold text-slate-700 dark:text-slate-300">
+                        Auto-Sync all POS &amp; Order changes to Google Sheet
+                      </span>
+                    </label>
+
+                    {storageSettings.last_synced_at && (
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Last synced: {new Date(storageSettings.last_synced_at).toLocaleString()} ({storageSettings.last_sync_status})
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+                      {storageSettings.google_sheet_id && (
+                        <button
+                          type="button"
+                          onClick={handleSyncStorageNow}
+                          disabled={syncingStorage}
+                          className="px-4 py-2.5 rounded-xl border border-emerald-600 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 font-semibold transition"
+                        >
+                          {syncingStorage ? "Syncing..." : "Sync All Data Now"}
+                        </button>
+                      )}
+                      <button
+                        type="submit"
+                        disabled={savingStorage}
+                        className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl shadow-md shadow-emerald-500/25 transition"
+                      >
+                        {savingStorage ? "Connecting..." : "ភ្ជាប់ Google Sheet & Save"}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
             </div>
           )}
 
