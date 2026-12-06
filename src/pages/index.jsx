@@ -2084,7 +2084,7 @@ export default function AdminDashboard() {
       </nav>
 
       {/* Main Workspace */}
-      <div className="flex min-w-0 flex-1 overflow-hidden">
+      <div className="flex min-w-0 flex-1 h-[calc(100vh-73px)] overflow-hidden">
         {/* Modern Sidebar */}
         <aside
           data-collapsed={sidebarCollapsed}
