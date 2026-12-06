@@ -4547,180 +4547,278 @@ export default function AdminDashboard() {
               </div>
 
               {currentUser?.role === "admin" && (
-                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm space-y-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
-                    <div>
-                      <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                        <ShieldCheck className="w-5 h-5 text-emerald-600" />
-                        <span>Database &amp; Google Sheets Storage (Admin Only)</span>
-                      </h3>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                        Switch between Neon PostgreSQL and Google Sheets, and auto-sync all POS data to your Sheet.
-                      </p>
-                    </div>
-                    <span
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
-                        storageSettings.credentials_configured
-                          ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
-                          : "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
-                      }`}
-                    >
-                      {storageSettings.credentials_configured
-                        ? "Google Key Ready"
-                        : "Set GOOGLE_SERVICE_ACCOUNT_JSON on Render"}
-                    </span>
-                  </div>
-
-                  {/* Step 1: Share Google Sheet with Bot Email */}
-                  <div className="rounded-2xl border border-emerald-200/80 dark:border-emerald-900/50 bg-emerald-50/40 dark:bg-emerald-950/20 p-4 space-y-3 text-xs">
-                    <div className="flex items-center gap-2 font-bold text-emerald-700 dark:text-emerald-300">
-                      <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-white text-[11px]">
-                        1
-                      </span>
-                      <span>របៀបរៀបចំ Google Sheet (Share Bot Email as Editor)</span>
+                <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-6 sm:p-7 shadow-sm space-y-6">
+                  {/* Header */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
+                    <div className="flex items-center gap-3.5">
+                      <div className="h-11 w-11 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-md shadow-emerald-500/25 shrink-0">
+                        <ShieldCheck className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                          Database &amp; Google Sheets Storage
+                        </h3>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                          Admin-only storage engine &amp; real-time Google Sheets mirror
+                        </p>
+                      </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2.5">
-                      <code className="font-mono text-[11px] text-slate-800 dark:text-slate-200 break-all">
-                        {storageSettings.bot_email}
-                      </code>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigator.clipboard?.writeText(storageSettings.bot_email);
-                          showToast("Copied Bot Email!", "success");
-                        }}
-                        className="shrink-0 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold transition"
-                      >
-                        Copy Email
-                      </button>
-                    </div>
-
-                    <ol className="list-decimal list-inside space-y-1 text-slate-600 dark:text-slate-300">
-                      <li>បើក Google Sheets រួចបង្កើត Sheet ថ្មីមួយ។</li>
-                      <li>ចុចប៊ូតុង <strong>Share</strong> រួច Paste អ៊ីមែល Bot ខាងលើជា <strong>Editor</strong>។</li>
-                      <li>ចម្លង <strong>Link (URL)</strong> ឬ ID នៃ Google Sheet មកដាក់ខាងក្រោម។</li>
-                    </ol>
-                  </div>
-
-                  {/* Step 2: Storage Mode & Connect Sheet */}
-                  <form onSubmit={handleSaveStorageSettings} className="space-y-4 text-xs">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <label
-                        className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition ${
-                          storageSettings.storage_provider === "neon"
-                            ? "border-blue-600 bg-blue-50/70 dark:bg-blue-950/40"
-                            : "border-slate-200 dark:border-slate-700"
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold ${
+                          storageSettings.credentials_configured
+                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/60"
+                            : "bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/60"
                         }`}
                       >
-                        <input
-                          type="radio"
-                          name="storage_provider"
-                          value="neon"
-                          checked={storageSettings.storage_provider === "neon"}
-                          onChange={() =>
-                            setStorageSettings({ ...storageSettings, storage_provider: "neon" })
-                          }
-                          className="mt-0.5 text-blue-600"
+                        <span
+                          className={`h-2 w-2 rounded-full ${
+                            storageSettings.credentials_configured
+                              ? "bg-emerald-500 animate-pulse"
+                              : "bg-amber-500"
+                          }`}
                         />
-                        <div>
-                          <p className="font-bold text-slate-900 dark:text-white">Neon PostgreSQL (Fast Primary)</p>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                            Recommended for fast POS &amp; Mobile App + optional auto-sync to Google Sheet.
-                          </p>
-                        </div>
-                      </label>
-
-                      <label
-                        className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition ${
-                          storageSettings.storage_provider === "google_sheets"
-                            ? "border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/40"
-                            : "border-slate-200 dark:border-slate-700"
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name="storage_provider"
-                          value="google_sheets"
-                          checked={storageSettings.storage_provider === "google_sheets"}
-                          onChange={() =>
-                            setStorageSettings({
-                              ...storageSettings,
-                              storage_provider: "google_sheets",
-                            })
-                          }
-                          className="mt-0.5 text-emerald-600"
-                        />
-                        <div>
-                          <p className="font-bold text-slate-900 dark:text-white">Google Sheets Mode</p>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                            Sync and mirror all Orders, Products, Categories, Branches &amp; Users to Sheet.
-                          </p>
-                        </div>
-                      </label>
-                    </div>
-
-                    <div>
-                      <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                        បញ្ចូល Google Sheet Link ឬ ID
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="https://docs.google.com/spreadsheets/d/..."
-                        value={storageSettings.google_sheet_url}
-                        onChange={(e) =>
-                          setStorageSettings({
-                            ...storageSettings,
-                            google_sheet_url: e.target.value,
-                          })
-                        }
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-mono text-[11px]"
-                      />
-                    </div>
-
-                    <label className="flex items-center space-x-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={storageSettings.auto_sync_sheets}
-                        onChange={(e) =>
-                          setStorageSettings({
-                            ...storageSettings,
-                            auto_sync_sheets: e.target.checked,
-                          })
-                        }
-                        className="w-4 h-4 rounded text-emerald-600"
-                      />
-                      <span className="font-semibold text-slate-700 dark:text-slate-300">
-                        Auto-Sync all POS &amp; Order changes to Google Sheet
+                        <span>
+                          {storageSettings.credentials_configured
+                            ? "Google Key Ready"
+                            : "Key Not Configured"}
+                        </span>
                       </span>
-                    </label>
+                    </div>
+                  </div>
 
-                    {storageSettings.last_synced_at && (
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                        Last synced: {new Date(storageSettings.last_synced_at).toLocaleString()} ({storageSettings.last_sync_status})
-                      </p>
-                    )}
-
-                    <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
-                      {storageSettings.google_sheet_id && (
-                        <button
-                          type="button"
-                          onClick={handleSyncStorageNow}
-                          disabled={syncingStorage}
-                          className="px-4 py-2.5 rounded-xl border border-emerald-600 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 font-semibold transition"
+                  {/* 2-Column Content */}
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                    {/* Left: Step 1 Guide */}
+                    <div className="lg:col-span-5 rounded-2xl border border-emerald-200/70 dark:border-emerald-900/50 bg-gradient-to-br from-emerald-50/70 via-white to-teal-50/40 dark:from-emerald-950/30 dark:via-slate-900 dark:to-slate-900 p-5 space-y-4 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 font-bold text-emerald-800 dark:text-emerald-300 text-sm">
+                          <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-emerald-600 text-white text-xs shadow-sm">
+                            1
+                          </span>
+                          <span>របៀបរៀបចំ Google Sheet</span>
+                        </div>
+                        <a
+                          href="https://sheets.new"
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 hover:underline"
                         >
-                          {syncingStorage ? "Syncing..." : "Sync All Data Now"}
-                        </button>
-                      )}
-                      <button
-                        type="submit"
-                        disabled={savingStorage}
-                        className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl shadow-md shadow-emerald-500/25 transition"
-                      >
-                        {savingStorage ? "Connecting..." : "ភ្ជាប់ Google Sheet & Save"}
-                      </button>
+                          <span>New Sheet</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                          អ៊ីមែល Bot សម្រាប់ Share Sheet (Editor)៖
+                        </p>
+                        <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200/80 dark:border-slate-700 bg-white dark:bg-slate-950/70 px-3 py-2.5 shadow-sm">
+                          <code className="font-mono text-[11px] text-slate-800 dark:text-slate-200 break-all">
+                            {storageSettings.bot_email}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(storageSettings.bot_email);
+                              showToast("Copied Bot Email!", "success");
+                            }}
+                            className="shrink-0 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold shadow-sm transition"
+                          >
+                            Copy
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="space-y-2.5 pt-1 text-slate-600 dark:text-slate-300">
+                        <div className="flex items-start gap-2.5">
+                          <span className="h-5 w-5 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
+                            1
+                          </span>
+                          <span>បើក <strong>Google Sheets</strong> រួចបង្កើត Sheet ថ្មីមួយ។</span>
+                        </div>
+                        <div className="flex items-start gap-2.5">
+                          <span className="h-5 w-5 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
+                            2
+                          </span>
+                          <span>ចុចប៊ូតុង <strong>Share</strong> រួច Paste អ៊ីមែល Bot ខាងលើជា <strong>Editor</strong>។</span>
+                        </div>
+                        <div className="flex items-start gap-2.5">
+                          <span className="h-5 w-5 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
+                            3
+                          </span>
+                          <span>ចម្លង <strong>Link (URL)</strong> ឬ ID មកដាក់ក្នុងប្រអប់ខាងស្តាំ។</span>
+                        </div>
+                      </div>
                     </div>
-                  </form>
+
+                    {/* Right: Step 2 Storage Mode & Connect */}
+                    <form
+                      onSubmit={handleSaveStorageSettings}
+                      className="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 p-5 space-y-4 text-xs flex flex-col justify-between"
+                    >
+                      <div className="space-y-4">
+                        <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white text-sm">
+                          <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-blue-600 text-white text-xs shadow-sm">
+                            2
+                          </span>
+                          <span>ជ្រើសរើស Storage &amp; ភ្ជាប់ Google Sheet</span>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <label
+                            className={`relative flex items-start gap-3 p-3.5 rounded-2xl border-2 cursor-pointer transition-all ${
+                              storageSettings.storage_provider === "neon"
+                                ? "border-blue-600 bg-white dark:bg-slate-900 shadow-sm"
+                                : "border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/40 hover:border-slate-300"
+                            }`}
+                          >
+                            <input
+                              type="radio"
+                              name="storage_provider"
+                              value="neon"
+                              checked={storageSettings.storage_provider === "neon"}
+                              onChange={() =>
+                                setStorageSettings({
+                                  ...storageSettings,
+                                  storage_provider: "neon",
+                                })
+                              }
+                              className="mt-1 text-blue-600"
+                            />
+                            <div className="min-w-0">
+                              <p className="font-bold text-slate-900 dark:text-white">
+                                Neon PostgreSQL
+                              </p>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                                Fast primary SQL database + optional auto-backup to Sheet.
+                              </p>
+                            </div>
+                          </label>
+
+                          <label
+                            className={`relative flex items-start gap-3 p-3.5 rounded-2xl border-2 cursor-pointer transition-all ${
+                              storageSettings.storage_provider === "google_sheets"
+                                ? "border-emerald-600 bg-white dark:bg-slate-900 shadow-sm"
+                                : "border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/40 hover:border-slate-300"
+                            }`}
+                          >
+                            <input
+                              type="radio"
+                              name="storage_provider"
+                              value="google_sheets"
+                              checked={storageSettings.storage_provider === "google_sheets"}
+                              onChange={() =>
+                                setStorageSettings({
+                                  ...storageSettings,
+                                  storage_provider: "google_sheets",
+                                })
+                              }
+                              className="mt-1 text-emerald-600"
+                            />
+                            <div className="min-w-0">
+                              <p className="font-bold text-slate-900 dark:text-white">
+                                Google Sheets Mode
+                              </p>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                                Live mirror of Orders, Products, Branches &amp; Users to Sheet.
+                              </p>
+                            </div>
+                          </label>
+                        </div>
+
+                        <div>
+                          <div className="flex items-center justify-between mb-1.5">
+                            <label className="font-semibold text-slate-700 dark:text-slate-300">
+                              បញ្ចូល Google Sheet Link ឬ ID
+                            </label>
+                            {storageSettings.google_sheet_id && (
+                              <a
+                                href={`https://docs.google.com/spreadsheets/d/${storageSettings.google_sheet_id}/edit`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+                              >
+                                <span>Open Sheet</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                            )}
+                          </div>
+                          <input
+                            type="text"
+                            placeholder="https://docs.google.com/spreadsheets/d/..."
+                            value={storageSettings.google_sheet_url}
+                            onChange={(e) =>
+                              setStorageSettings({
+                                ...storageSettings,
+                                google_sheet_url: e.target.value,
+                              })
+                            }
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono text-[11px] focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 outline-none transition"
+                          />
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2.5">
+                          <label className="flex items-center space-x-2.5 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={storageSettings.auto_sync_sheets}
+                              onChange={(e) =>
+                                setStorageSettings({
+                                  ...storageSettings,
+                                  auto_sync_sheets: e.target.checked,
+                                })
+                              }
+                              className="w-4 h-4 rounded text-emerald-600"
+                            />
+                            <span className="font-semibold text-slate-700 dark:text-slate-300">
+                              Auto-Sync all POS &amp; Order changes to Google Sheet
+                            </span>
+                          </label>
+
+                          {storageSettings.last_synced_at && (
+                            <span
+                              className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
+                                storageSettings.last_sync_status === "success"
+                                  ? "text-emerald-600 dark:text-emerald-400"
+                                  : "text-rose-600 dark:text-rose-400"
+                              }`}
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>
+                                {new Date(storageSettings.last_synced_at).toLocaleTimeString([], {
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                })}
+                              </span>
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-800">
+                        {storageSettings.google_sheet_id && (
+                          <button
+                            type="button"
+                            onClick={handleSyncStorageNow}
+                            disabled={syncingStorage}
+                            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-emerald-600/70 bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 font-semibold transition"
+                          >
+                            <RefreshCw className={`w-3.5 h-3.5 ${syncingStorage ? "animate-spin" : ""}`} />
+                            <span>{syncingStorage ? "Syncing..." : "Sync All Data Now"}</span>
+                          </button>
+                        )}
+                        <button
+                          type="submit"
+                          disabled={savingStorage}
+                          className="px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-semibold rounded-xl shadow-md shadow-emerald-500/25 transition"
+                        >
+                          {savingStorage ? "Connecting..." : "ភ្ជាប់ Google Sheet & Save"}
+                        </button>
+                      </div>
+                    </form>
+                  </div>
                 </div>
               )}
             </div>
