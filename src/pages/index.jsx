@@ -516,10 +516,22 @@ export default function AdminDashboard() {
     try {
       const res = await fetch(`${API_BASE}/security-settings/test`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          telegram_bot_token: securitySettings.telegram_bot_token?.trim() || null,
+          telegram_chat_id: securitySettings.telegram_chat_id?.trim() || null,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
+        setSecuritySettings((prev) => ({
+          ...prev,
+          ...data,
+          telegram_bot_token: "",
+        }));
         showToast("បានផ្ញើសារសាកល្បងចូល Telegram Bot រួចរាល់!", "success");
       } else {
         showToast(data.detail || "Failed to send test alert", "error");
