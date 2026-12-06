@@ -94,6 +94,106 @@ const NAV_TAB_LABELS = {
   profile: "Admin Profile",
 };
 
+const PERMISSION_MODULES = [
+  { key: "dispatcher", label: "Dispatch Board" },
+  { key: "pos", label: "Point of Sale" },
+  { key: "kds", label: "Kitchen Display" },
+  { key: "riders", label: "Riders & Fleet" },
+  { key: "products", label: "Products & Stock" },
+  { key: "categories", label: "Categories" },
+  { key: "branches", label: "Store Branches" },
+  { key: "coupons", label: "Discounts & Coupons" },
+  { key: "customers", label: "Customer CRM" },
+  { key: "analytics", label: "Sales & Analytics" },
+  { key: "store_settings", label: "Store Settings" },
+  { key: "users", label: "Staff & Users" },
+  { key: "activity_logs", label: "Activity Log" },
+  { key: "profile", label: "Profile" },
+];
+
+const DEFAULT_ROLE_PERMISSIONS = {
+  admin: PERMISSION_MODULES.map((m) => m.key),
+  cashier: [
+    "dispatcher",
+    "pos",
+    "kds",
+    "riders",
+    "products",
+    "categories",
+    "branches",
+    "coupons",
+    "customers",
+    "analytics",
+    "store_settings",
+    "profile",
+  ],
+  driver: ["profile"],
+  customer: ["profile"],
+};
+
+function PermissionSelector({ role, selectedPermissions, onChange }) {
+  const activeList = Array.isArray(selectedPermissions)
+    ? selectedPermissions
+    : DEFAULT_ROLE_PERMISSIONS[role] || ["profile"];
+
+  const toggleKey = (key) => {
+    const next = activeList.includes(key)
+      ? activeList.filter((item) => item !== key)
+      : [...activeList, key];
+    onChange(next);
+  };
+
+  return (
+    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-3 space-y-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+          Custom Access Permissions ({activeList.length}/{PERMISSION_MODULES.length})
+        </span>
+        <div className="flex items-center gap-2 text-[10px] font-semibold">
+          <button
+            type="button"
+            onClick={() => onChange(PERMISSION_MODULES.map((m) => m.key))}
+            className="text-blue-600 dark:text-blue-400 hover:underline"
+          >
+            Select All
+          </button>
+          <span className="text-slate-300 dark:text-slate-600">|</span>
+          <button
+            type="button"
+            onClick={() => onChange(DEFAULT_ROLE_PERMISSIONS[role] || ["profile"])}
+            className="text-slate-500 dark:text-slate-400 hover:underline"
+          >
+            Role Default
+          </button>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-1.5 max-h-40 overflow-y-auto pr-1">
+        {PERMISSION_MODULES.map((mod) => {
+          const checked = activeList.includes(mod.key);
+          return (
+            <label
+              key={mod.key}
+              className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-[11px] font-medium cursor-pointer transition ${
+                checked
+                  ? "border-blue-500/40 bg-blue-50/80 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300"
+                  : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400"
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={checked}
+                onChange={() => toggleKey(mod.key)}
+                className="w-3.5 h-3.5 rounded text-blue-600"
+              />
+              <span className="truncate">{mod.label}</span>
+            </label>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 const STAFF_ROLE_PRESETS = {
   admin: {
     label: "Administrator",
@@ -233,6 +333,32 @@ export default function AdminDashboard() {
       fetchActivityLogs();
     }
   }, [activeTab, fetchActivityLogs]);
+
+  const hasTabAccess = useCallback(
+    (tabKey) => {
+      if (!currentUser) return false;
+      const customPerms = Array.isArray(currentUser.permissions)
+        ? currentUser.permissions
+        : null;
+      if (customPerms && customPerms.length > 0) {
+        return customPerms.includes(tabKey);
+      }
+      const roleDefaults =
+        DEFAULT_ROLE_PERMISSIONS[currentUser.role] || ["profile"];
+      return roleDefaults.includes(tabKey);
+    },
+    [currentUser]
+  );
+
+  useEffect(() => {
+    if (!currentUser) return;
+    if (!hasTabAccess(activeTab)) {
+      const firstAllowed = PERMISSION_MODULES.find((m) => hasTabAccess(m.key));
+      if (firstAllowed && firstAllowed.key !== activeTab) {
+        setActiveTab(firstAllowed.key);
+      }
+    }
+  }, [currentUser, activeTab, hasTabAccess]);
 
   const navigateToTab = (tab, group) => {
     setActiveTab(tab);
@@ -476,6 +602,7 @@ export default function AdminDashboard() {
     full_name: "",
     phone: "",
     role: "cashier",
+    permissions: DEFAULT_ROLE_PERMISSIONS.cashier,
   });
   const [editUserForm, setEditUserForm] = useState({
     id: null,
@@ -485,6 +612,7 @@ export default function AdminDashboard() {
     role: "cashier",
     is_active: true,
     new_password: "",
+    permissions: DEFAULT_ROLE_PERMISSIONS.cashier,
   });
   const [savingUser, setSavingUser] = useState(false);
 
@@ -1661,6 +1789,7 @@ export default function AdminDashboard() {
           full_name: "",
           phone: "",
           role: "cashier",
+          permissions: DEFAULT_ROLE_PERMISSIONS.cashier,
         });
         showToast(`Staff account "${created.email}" created successfully!`, "success");
         if (createdRole === "driver") {
@@ -1696,6 +1825,10 @@ export default function AdminDashboard() {
       role: user.role || "cashier",
       is_active: user.is_active,
       new_password: "",
+      permissions:
+        Array.isArray(user.permissions) && user.permissions.length > 0
+          ? user.permissions
+          : DEFAULT_ROLE_PERMISSIONS[user.role || "cashier"] || ["profile"],
     });
   };
 
@@ -1709,6 +1842,7 @@ export default function AdminDashboard() {
         phone: editUserForm.phone,
         role: editUserForm.role,
         is_active: editUserForm.is_active,
+        permissions: editUserForm.permissions,
       };
       if (editUserForm.new_password && editUserForm.new_password.trim()) {
         payload.password = editUserForm.new_password.trim();
@@ -2090,6 +2224,7 @@ export default function AdminDashboard() {
               </summary>
               <div className="space-y-1 pt-1.5">
 
+            {hasTabAccess("dispatcher") && (
             <button
               title="Dispatcher"
               onClick={() => navigateToTab("dispatcher", "operations")}
@@ -2107,7 +2242,9 @@ export default function AdminDashboard() {
                 </span>
               )}
             </button>
+            )}
 
+            {hasTabAccess("pos") && (
             <button
               title="In-Store POS Terminal"
               onClick={() => navigateToTab("pos", "operations")}
@@ -2123,7 +2260,9 @@ export default function AdminDashboard() {
                 POS
               </span>
             </button>
+            )}
 
+            {hasTabAccess("kds") && (
             <button
               title="Kitchen Display"
               onClick={() => navigateToTab("kds", "operations")}
@@ -2141,7 +2280,9 @@ export default function AdminDashboard() {
                 </span>
               )}
             </button>
+            )}
 
+            {hasTabAccess("riders") && (
             <button
               title="Riders & Fleet"
               onClick={() => navigateToTab("riders", "operations")}
@@ -2155,7 +2296,9 @@ export default function AdminDashboard() {
               <span className="sidebar-label">Riders & Fleet</span>
               <span className="sidebar-badge ml-auto text-xs text-slate-400 font-semibold">{driverOptions.length}</span>
             </button>
+            )}
 
+            {hasTabAccess("products") && (
             <button
               title="Products & Stock"
               onClick={() => navigateToTab("products", "operations")}
@@ -2169,6 +2312,7 @@ export default function AdminDashboard() {
               <span className="sidebar-label">Products & Stock</span>
               <span className="sidebar-badge ml-auto text-xs text-slate-400 font-semibold">{products.length}</span>
             </button>
+            )}
               </div>
             </details>
 
@@ -2191,6 +2335,7 @@ export default function AdminDashboard() {
               </summary>
               <div className="space-y-1 pt-1.5">
 
+            {hasTabAccess("categories") && (
             <button
               title="Categories"
               onClick={() => navigateToTab("categories", "management")}
@@ -2204,7 +2349,9 @@ export default function AdminDashboard() {
               <span className="sidebar-label">Categories</span>
               <span className="sidebar-badge ml-auto text-xs text-slate-400 font-semibold">{categories.length}</span>
             </button>
+            )}
 
+            {hasTabAccess("branches") && (
             <button
               title="Store Branches"
               onClick={() => navigateToTab("branches", "management")}
@@ -2218,7 +2365,9 @@ export default function AdminDashboard() {
               <span className="sidebar-label">Store Branches</span>
               <span className="sidebar-badge ml-auto text-xs text-slate-400 font-semibold">{branches.length}</span>
             </button>
+            )}
 
+            {hasTabAccess("coupons") && (
             <button
               title="Discounts & Coupons"
               onClick={() => navigateToTab("coupons", "management")}
@@ -2232,7 +2381,9 @@ export default function AdminDashboard() {
               <span className="sidebar-label">Discounts & Coupons</span>
               <span className="sidebar-badge ml-auto text-xs text-slate-400 font-semibold">{coupons.length}</span>
             </button>
+            )}
 
+            {hasTabAccess("customers") && (
             <button
               title="Customers CRM"
               onClick={() => navigateToTab("customers", "management")}
@@ -2246,8 +2397,9 @@ export default function AdminDashboard() {
               <span className="sidebar-label">Customers CRM</span>
               <span className="sidebar-badge ml-auto text-xs text-slate-400 font-semibold">{(customerList || []).length}</span>
             </button>
+            )}
 
-            {currentUser?.role === "admin" && (
+            {(currentUser?.role === "admin" || hasTabAccess("users")) && (
               <button
                 title="Staff & Users"
                 onClick={() => navigateToTab("users", "management")}
@@ -2262,7 +2414,7 @@ export default function AdminDashboard() {
                 <span className="sidebar-badge ml-auto text-xs text-slate-400 font-semibold">{(usersList || []).length}</span>
               </button>
             )}
-            {currentUser?.role === "admin" && (
+            {(currentUser?.role === "admin" || hasTabAccess("activity_logs")) && (
               <button
                 title="Login Activity Log"
                 onClick={() => navigateToTab("activity_logs", "management")}
@@ -2298,6 +2450,7 @@ export default function AdminDashboard() {
               </summary>
               <div className="space-y-1 pt-1.5">
 
+            {hasTabAccess("analytics") && (
             <button
               title="Sales & Analytics"
               onClick={() => navigateToTab("analytics", "reports")}
@@ -2313,6 +2466,7 @@ export default function AdminDashboard() {
                 PRO
               </span>
             </button>
+            )}
               </div>
             </details>
 
@@ -2335,6 +2489,7 @@ export default function AdminDashboard() {
               </summary>
               <div className="space-y-1 pt-1.5">
 
+            {hasTabAccess("store_settings") && (
             <button
               title="Store Settings"
               onClick={() => navigateToTab("store_settings", "settings")}
@@ -2347,7 +2502,9 @@ export default function AdminDashboard() {
               <Settings className="w-4 h-4" />
               <span className="sidebar-label">Store Settings</span>
             </button>
+            )}
 
+            {hasTabAccess("profile") && (
             <button
               title="Admin Profile"
               onClick={() => navigateToTab("profile", "settings")}
@@ -2360,6 +2517,7 @@ export default function AdminDashboard() {
               <User className="w-4 h-4" />
               <span className="sidebar-label">Admin Profile</span>
             </button>
+            )}
               </div>
             </details>
           </div>
@@ -6101,7 +6259,14 @@ export default function AdminDashboard() {
                 </label>
                 <select
                   value={newUserForm.role}
-                  onChange={(e) => setNewUserForm({ ...newUserForm, role: e.target.value })}
+                  onChange={(e) => {
+                    const nextRole = e.target.value;
+                    setNewUserForm({
+                      ...newUserForm,
+                      role: nextRole,
+                      permissions: DEFAULT_ROLE_PERMISSIONS[nextRole] || ["profile"],
+                    });
+                  }}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold"
                 >
                   {STAFF_ROLE_OPTIONS.map((option) => (
@@ -6113,6 +6278,14 @@ export default function AdminDashboard() {
               </div>
 
               <RolePermissionPreview role={newUserForm.role} />
+
+              <PermissionSelector
+                role={newUserForm.role}
+                selectedPermissions={newUserForm.permissions}
+                onChange={(perms) =>
+                  setNewUserForm({ ...newUserForm, permissions: perms })
+                }
+              />
 
               <div className="flex justify-end space-x-2 pt-3 border-t border-slate-100 dark:border-slate-800">
                 <button
@@ -6185,7 +6358,15 @@ export default function AdminDashboard() {
                   </label>
                   <select
                     value={editUserForm.role}
-                    onChange={(e) => setEditUserForm({ ...editUserForm, role: e.target.value })}
+                    onChange={(e) => {
+                      const nextRole = e.target.value;
+                      setEditUserForm({
+                        ...editUserForm,
+                        role: nextRole,
+                        permissions:
+                          DEFAULT_ROLE_PERMISSIONS[nextRole] || ["profile"],
+                      });
+                    }}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold"
                   >
                     {STAFF_ROLE_OPTIONS.map((option) => (
@@ -6198,6 +6379,14 @@ export default function AdminDashboard() {
               </div>
 
               <RolePermissionPreview role={editUserForm.role} />
+
+              <PermissionSelector
+                role={editUserForm.role}
+                selectedPermissions={editUserForm.permissions}
+                onChange={(perms) =>
+                  setEditUserForm({ ...editUserForm, permissions: perms })
+                }
+              />
 
               <div>
                 <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
@@ -6256,7 +6445,9 @@ export default function AdminDashboard() {
           { key: "pos", label: "POS", icon: Monitor },
           { key: "kds", label: "Kitchen", icon: Utensils },
           { key: "products", label: "Menu", icon: Package },
-        ].map(({ key, label, icon: Icon }) => {
+        ]
+          .filter(({ key }) => hasTabAccess(key))
+          .map(({ key, label, icon: Icon }) => {
           const isActive = activeTab === key && !mobileMoreOpen;
           return (
             <button
@@ -6333,7 +6524,9 @@ export default function AdminDashboard() {
                 { key: "analytics", label: "Reports", icon: BarChart3, group: "reports" },
                 { key: "store_settings", label: "Settings", icon: Settings, group: "settings" },
                 { key: "profile", label: "Profile", icon: User, group: "settings" },
-              ].map(({ key, label, icon: Icon, group }) => (
+              ]
+                .filter(({ key }) => hasTabAccess(key))
+                .map(({ key, label, icon: Icon, group }) => (
                 <button
                   key={key}
                   type="button"
