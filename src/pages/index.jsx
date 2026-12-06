@@ -201,6 +201,7 @@ export default function AdminDashboard() {
 
   const [activityLogs, setActivityLogs] = useState([]);
   const [loadingActivityLogs, setLoadingActivityLogs] = useState(false);
+  const [loadingDashboard, setLoadingDashboard] = useState(true);
 
   const fetchActivityLogs = useCallback(async () => {
     const token = localStorage.getItem("omni_admin_token");
@@ -590,6 +591,7 @@ export default function AdminDashboard() {
     if (res && res.ok) {
       const data = await res.json();
       setOrders(data);
+      setLoadingDashboard(false);
     }
   }, [authFetch]);
 
@@ -2583,7 +2585,15 @@ export default function AdminDashboard() {
               </div>
 
               {/* Orders Table */}
-              {filteredOrders.length === 0 ? (
+              {loadingDashboard && filteredOrders.length === 0 ? (
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <tbody>
+                      <TableSkeletonRows rows={6} columns={6} />
+                    </tbody>
+                  </table>
+                </div>
+              ) : filteredOrders.length === 0 ? (
                 <div className="bg-white dark:bg-slate-900 p-12 text-center rounded-2xl border border-dashed border-slate-300 dark:border-slate-800">
                   <div className="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 mx-auto flex items-center justify-center text-slate-400 mb-3">
                     <Truck className="w-6 h-6" />
