@@ -321,6 +321,34 @@ export default function AdminDashboard() {
   });
   const [savingStorage, setSavingStorage] = useState(false);
   const [syncingStorage, setSyncingStorage] = useState(false);
+  const [pullingStorage, setPullingStorage] = useState(false);
+
+  const handlePullFromSheet = async () => {
+    const token = localStorage.getItem("omni_admin_token");
+    if (!token) return;
+    setPullingStorage(true);
+    try {
+      const res = await fetch(`${API_BASE}/storage-settings/pull`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setStorageSettings((prev) => ({ ...prev, ...data }));
+        fetchDashboardData();
+        showToast(
+          `ទាញទិន្នន័យពី Google Sheet → Neon រួចរាល់! (${data.pull_counts?.products ?? 0} products, ${data.pull_counts?.categories ?? 0} categories)`,
+          "success"
+        );
+      } else {
+        showToast(data.detail || "Pull from Sheet failed", "error");
+      }
+    } catch {
+      showToast("Network error pulling from Google Sheet", "error");
+    } finally {
+      setPullingStorage(false);
+    }
+  };
 
   const fetchActivityLogs = useCallback(async () => {
     const token = localStorage.getItem("omni_admin_token");
@@ -4701,6 +4729,7 @@ export default function AdminDashboard() {
                                 setStorageSettings({
                                   ...storageSettings,
                                   storage_provider: "neon",
+                                  auto_sync_sheets: false,
                                 });
                                 showToast(
                                   "បានជ្រើសរើស Neon PostgreSQL — ចុច Save ដើម្បីភ្ជាប់",
@@ -4735,6 +4764,7 @@ export default function AdminDashboard() {
                                 setStorageSettings({
                                   ...storageSettings,
                                   storage_provider: "google_sheets",
+                                  auto_sync_sheets: true,
                                 });
                                 showToast(
                                   "បានជ្រើសរើស Google Sheets Mode — ចុច Save ដើម្បីភ្ជាប់",
@@ -4825,15 +4855,26 @@ export default function AdminDashboard() {
 
                       <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-800">
                         {storageSettings.google_sheet_id && (
-                          <button
-                            type="button"
-                            onClick={handleSyncStorageNow}
-                            disabled={syncingStorage}
-                            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-emerald-600/70 bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 font-semibold transition"
-                          >
-                            <RefreshCw className={`w-3.5 h-3.5 ${syncingStorage ? "animate-spin" : ""}`} />
-                            <span>{syncingStorage ? "Syncing..." : "Sync All Data Now"}</span>
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              onClick={handlePullFromSheet}
+                              disabled={pullingStorage}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-blue-600/70 bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40 font-semibold transition"
+                            >
+                              <RefreshCw className={`w-3.5 h-3.5 ${pullingStorage ? "animate-spin" : ""}`} />
+                              <span>{pullingStorage ? "Pulling..." : "Pull Sheet → Neon"}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleSyncStorageNow}
+                              disabled={syncingStorage}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-emerald-600/70 bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 font-semibold transition"
+                            >
+                              <RefreshCw className={`w-3.5 h-3.5 ${syncingStorage ? "animate-spin" : ""}`} />
+                              <span>{syncingStorage ? "Migrating..." : "Migrate Neon → Sheet"}</span>
+                            </button>
+                          </>
                         )}
                         <button
                           type="submit"
