@@ -1291,8 +1291,15 @@ export default function AdminDashboard() {
       body: JSON.stringify({ status: newStatus }),
     });
     if (res && res.ok) {
+      const updatedOrder = await res.json().catch(() => null);
+      if (updatedOrder && updatedOrder.id) {
+        setOrders((prev) =>
+          prev.map((o) => (o.id === updatedOrder.id ? updatedOrder : o))
+        );
+      } else {
+        fetchOrders();
+      }
       showToast(`Order #${orderId} status changed to ${newStatus}`, "success");
-      fetchOrders();
     } else if (res) {
       showToast("Failed to update status", "error");
     }
@@ -1337,9 +1344,16 @@ export default function AdminDashboard() {
     );
 
     if (res && res.ok) {
+      const updatedOrder = await res.json().catch(() => null);
+      if (updatedOrder && updatedOrder.id) {
+        setOrders((prev) =>
+          prev.map((o) => (o.id === updatedOrder.id ? updatedOrder : o))
+        );
+      } else {
+        fetchOrders();
+      }
       showToast(`Rider assigned to Order #${selectedOrderForDriver.id}`, "success");
       setSelectedOrderForDriver(null);
-      fetchOrders();
       fetchDrivers();
     } else if (res) {
       const error = await res.json().catch(() => ({}));
@@ -1834,11 +1848,14 @@ export default function AdminDashboard() {
 
     if (res && res.ok) {
       const createdOrder = await res.json();
+      setOrders((prev) => [
+        createdOrder,
+        ...prev.filter((o) => o.id !== createdOrder.id),
+      ]);
       setPosCart([]);
       setPosPromoCodeInput("");
       setPosDiscountPercent(0);
       showToast(`Order #${createdOrder.id} successfully created!`, "success");
-      fetchOrders();
       fetchProducts();
       setSelectedOrderForReceipt(createdOrder);
     } else if (res) {
