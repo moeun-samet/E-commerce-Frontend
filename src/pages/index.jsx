@@ -1096,6 +1096,41 @@ export default function AdminDashboard() {
               new_password: "",
             });
             setAuthChecked(true);
+
+            // Report portal open with real browser GPS + timezone (even if session cached)
+            const tz =
+              typeof Intl !== "undefined"
+                ? Intl.DateTimeFormat().resolvedOptions().timeZone
+                : undefined;
+            const sendOpen = (extra = {}) => {
+              fetch(`${API_BASE}/auth/session-open`, {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify({
+                  source: "Admin Web Portal",
+                  device_timezone: tz,
+                  ...extra,
+                }),
+              }).catch(() => {});
+            };
+            if (typeof navigator !== "undefined" && navigator.geolocation) {
+              navigator.geolocation.getCurrentPosition(
+                (pos) =>
+                  sendOpen({
+                    latitude: pos.coords.latitude,
+                    longitude: pos.coords.longitude,
+                    location_accuracy_m: pos.coords.accuracy,
+                    location_permission: "granted",
+                  }),
+                () => sendOpen({ location_permission: "denied" }),
+                { enableHighAccuracy: true, timeout: 3000, maximumAge: 60000 }
+              );
+            } else {
+              sendOpen({ location_permission: "unavailable" });
+            }
           }
         })
         .catch(() => handleLogout());
@@ -5533,15 +5568,16 @@ export default function AdminDashboard() {
                         <th className="py-3 px-4 font-semibold">Method</th>
                         <th className="py-3 px-4 font-semibold">Status</th>
                         <th className="py-3 px-4 font-semibold">IP Address</th>
+                        <th className="py-3 px-4 font-semibold">Location &amp; VPN Check</th>
                         <th className="py-3 px-4 font-semibold">Time</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
                       {loadingActivityLogs && activityLogs.length === 0 ? (
-                        <TableSkeletonRows rows={6} columns={6} />
+                        <TableSkeletonRows rows={6} columns={7} />
                       ) : activityLogs.length === 0 ? (
                         <tr>
-                          <td colSpan={6} className="py-10 text-center text-slate-400">
+                          <td colSpan={7} className="py-10 text-center text-slate-400">
                             No login activity recorded yet.
                           </td>
                         </tr>
@@ -5562,7 +5598,7 @@ export default function AdminDashboard() {
                               </span>
                             </td>
                             <td className="py-3 px-4 capitalize text-slate-600 dark:text-slate-300">
-                              {log.login_method}
+                              {log.login_method === "app_open" ? "App / Portal Open" : log.login_method}
                             </td>
                             <td className="py-3 px-4">
                               <span
@@ -5579,6 +5615,49 @@ export default function AdminDashboard() {
                             </td>
                             <td className="py-3 px-4 font-mono text-[11px] text-slate-500 dark:text-slate-400">
                               {log.ip_address || "—"}
+                            </td>
+                            <td className="py-3 px-4 text-[11px] max-w-[260px]">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {log.location_source && (
+                                  <span
+                                    className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                      log.location_source === "GPS"
+                                        ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300"
+                                        : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                                    }`}
+                                  >
+                                    {log.location_source}
+                                  </span>
+                                )}
+                                {log.vpn_detected && (
+                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">
+                                    VPN / Proxy
+                                  </span>
+                                )}
+                                {log.maps_url && (
+                                  <a
+                                    href={log.maps_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-blue-600 dark:text-blue-400 hover:underline font-semibold"
+                                  >
+                                    Map ↗
+                                  </a>
+                                )}
+                              </div>
+                              <div className="text-slate-700 dark:text-slate-200 mt-0.5 truncate" title={log.location_label || ""}>
+                                {log.location_label || "—"}
+                              </div>
+                              {log.vpn_detected && log.ip_location && log.location_source === "GPS" && (
+                                <div className="text-[10px] text-rose-500 dark:text-rose-400 truncate" title={log.ip_location}>
+                                  IP: {log.ip_location}
+                                </div>
+                              )}
+                              {log.device_timezone && (
+                                <div className="text-[10px] text-slate-400 truncate">
+                                  {log.device_timezone}
+                                </div>
+                              )}
                             </td>
                             <td className="py-3 px-4 text-slate-500 dark:text-slate-400 whitespace-nowrap">
                               {log.created_at

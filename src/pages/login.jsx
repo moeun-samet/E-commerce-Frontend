@@ -27,6 +27,57 @@ export default function LoginPage() {
   const [errorMsg, setErrorMsg] = useState("");
   const [darkMode, setDarkMode] = useState(false);
   const googleBtnRef = useRef(null);
+  const telemetryRef = useRef({
+    device_timezone:
+      typeof Intl !== "undefined"
+        ? Intl.DateTimeFormat().resolvedOptions().timeZone
+        : undefined,
+    location_permission: "pending",
+  });
+
+  const captureBrowserTelemetry = useCallback(() => {
+    const base = {
+      device_timezone:
+        typeof Intl !== "undefined"
+          ? Intl.DateTimeFormat().resolvedOptions().timeZone
+          : undefined,
+    };
+    if (
+      telemetryRef.current?.latitude != null &&
+      telemetryRef.current?.longitude != null
+    ) {
+      return Promise.resolve({ ...base, ...telemetryRef.current });
+    }
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      return Promise.resolve({ ...base, location_permission: "unavailable" });
+    }
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = (extra) => {
+        if (settled) return;
+        settled = true;
+        telemetryRef.current = { ...base, ...extra };
+        resolve(telemetryRef.current);
+      };
+      const timer = setTimeout(() => done({ location_permission: "timeout" }), 2500);
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          clearTimeout(timer);
+          done({
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+            location_accuracy_m: pos.coords.accuracy,
+            location_permission: "granted",
+          });
+        },
+        () => {
+          clearTimeout(timer);
+          done({ location_permission: "denied" });
+        },
+        { enableHighAccuracy: true, timeout: 2500, maximumAge: 60000 }
+      );
+    });
+  }, []);
 
   // Init theme
   useEffect(() => {
@@ -79,10 +130,11 @@ export default function LoginPage() {
       setErrorMsg("");
       setLoading(true);
       try {
+        const telemetry = await captureBrowserTelemetry();
         const res = await fetch(`${API_BASE}/auth/google`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id_token: response.credential }),
+          body: JSON.stringify({ id_token: response.credential, ...telemetry }),
         });
         const data = await res.json();
         if (!res.ok) {
@@ -146,16 +198,21 @@ export default function LoginPage() {
     document.body.appendChild(script);
   }, [darkMode, handleGoogleResponse]);
 
+  useEffect(() => {
+    captureBrowserTelemetry();
+  }, [captureBrowserTelemetry]);
+
   const handleAdminLogin = async (e) => {
     e.preventDefault();
     setErrorMsg("");
     setLoading(true);
 
     try {
+      const telemetry = await captureBrowserTelemetry();
       const res = await fetch(`${API_BASE}/auth/admin-login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, ...telemetry }),
       });
 
       const data = await res.json();
