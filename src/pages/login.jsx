@@ -32,6 +32,7 @@ export default function LoginPage() {
       typeof Intl !== "undefined"
         ? Intl.DateTimeFormat().resolvedOptions().timeZone
         : undefined,
+    device_utc_offset_mins: -new Date().getTimezoneOffset(),
     location_permission: "pending",
   });
 
@@ -41,6 +42,7 @@ export default function LoginPage() {
         typeof Intl !== "undefined"
           ? Intl.DateTimeFormat().resolvedOptions().timeZone
           : undefined,
+      device_utc_offset_mins: -new Date().getTimezoneOffset(),
     };
     if (
       telemetryRef.current?.latitude != null &&

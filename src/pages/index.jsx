@@ -309,6 +309,10 @@ export default function AdminDashboard() {
   const [loadingActivityLogs, setLoadingActivityLogs] = useState(false);
   const [activityLogPage, setActivityLogPage] = useState(1);
   const [activityLogPageSize, setActivityLogPageSize] = useState(10);
+  const [activityFilter, setActivityFilter] = useState("all");
+  const [blockedIps, setBlockedIps] = useState([]);
+  const [loadingBlockedIps, setLoadingBlockedIps] = useState(false);
+  const [unbanningIp, setUnbanningIp] = useState(null);
   const [loadingDashboard, setLoadingDashboard] = useState(true);
   const [storageSettings, setStorageSettings] = useState({
     storage_provider: "neon",
@@ -373,20 +377,54 @@ export default function AdminDashboard() {
     const token = localStorage.getItem("omni_admin_token");
     if (!token) return;
     setLoadingActivityLogs(true);
+    setLoadingBlockedIps(true);
     try {
-      const res = await fetch(`${API_BASE}/auth/activity-logs?limit=150`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.ok) {
-        const data = await res.json();
+      const [logsRes, blockedRes] = await Promise.all([
+        fetch(`${API_BASE}/auth/activity-logs?limit=200`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        fetch(`${API_BASE}/security-settings/blocked-ips`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+      ]);
+      if (logsRes.ok) {
+        const data = await logsRes.json();
         setActivityLogs(Array.isArray(data) ? data : []);
+      }
+      if (blockedRes.ok) {
+        const bData = await blockedRes.json();
+        setBlockedIps(Array.isArray(bData) ? bData : []);
       }
     } catch (err) {
       console.error("Failed to fetch login activity logs:", err);
     } finally {
       setLoadingActivityLogs(false);
+      setLoadingBlockedIps(false);
     }
   }, []);
+
+  const handleUnbanIp = async (ip) => {
+    const token = localStorage.getItem("omni_admin_token");
+    if (!token || !ip) return;
+    setUnbanningIp(ip);
+    try {
+      const res = await fetch(
+        `${API_BASE}/security-settings/blocked-ips/${encodeURIComponent(ip)}`,
+        {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+      if (res.ok) {
+        setBlockedIps((prev) => prev.filter((item) => item.ip_address !== ip));
+        showToast(`Unbanned IP ${ip}`, "success");
+      }
+    } catch {
+      showToast("Failed to unban IP", "error");
+    } finally {
+      setUnbanningIp(null);
+    }
+  };
 
   useEffect(() => {
     if (activeTab === "activity_logs") {
@@ -2034,15 +2072,28 @@ export default function AdminDashboard() {
     setOrderPage(1);
   }, [deliveryStatusFilter, searchQuery, orderSortBy, orderPageSize]);
 
+  const filteredActivityLogs = useMemo(() => {
+    if (activityFilter === "vpn") {
+      return activityLogs.filter((l) => Boolean(l.vpn_detected));
+    }
+    if (activityFilter === "failed") {
+      return activityLogs.filter((l) => l.status !== "success");
+    }
+    if (activityFilter === "gps") {
+      return activityLogs.filter((l) => l.location_source === "GPS");
+    }
+    return activityLogs;
+  }, [activityLogs, activityFilter]);
+
   const totalActivityLogPages = Math.max(
     1,
-    Math.ceil(activityLogs.length / activityLogPageSize)
+    Math.ceil(filteredActivityLogs.length / activityLogPageSize)
   );
   const safeActivityLogPage = Math.min(activityLogPage, totalActivityLogPages);
   const paginatedActivityLogs = useMemo(() => {
     const start = (safeActivityLogPage - 1) * activityLogPageSize;
-    return activityLogs.slice(start, start + activityLogPageSize);
-  }, [activityLogs, safeActivityLogPage, activityLogPageSize]);
+    return filteredActivityLogs.slice(start, start + activityLogPageSize);
+  }, [filteredActivityLogs, safeActivityLogPage, activityLogPageSize]);
 
   const totalOrderPages = Math.max(
     1,
@@ -5542,10 +5593,10 @@ export default function AdminDashboard() {
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <h2 className="text-xl font-bold text-slate-900 dark:text-white">
-                    Login Activity Log
+                    Login Activity, User &amp; Hacker Location Monitor
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    Track who logged into the system, their role, method, IP address, and status.
+                    Track real GPS &amp; IP locations for all logins, VPN usage, failed attempts, and blocked attackers.
                   </p>
                 </div>
                 <button
@@ -5556,6 +5607,54 @@ export default function AdminDashboard() {
                   <RefreshCw className={`w-3.5 h-3.5 ${loadingActivityLogs ? "animate-spin" : ""}`} />
                   <span>{loadingActivityLogs ? "Refreshing..." : "Refresh"}</span>
                 </button>
+              </div>
+
+              {/* Summary & Filter Controls */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5">
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">Total Login &amp; Open Logs</div>
+                  <div className="text-lg font-bold text-slate-900 dark:text-white mt-0.5">{activityLogs.length}</div>
+                </div>
+                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5">
+                  <div className="text-[11px] text-emerald-600 dark:text-emerald-400">Real GPS Verified</div>
+                  <div className="text-lg font-bold text-emerald-700 dark:text-emerald-300 mt-0.5">
+                    {activityLogs.filter((l) => l.location_source === "GPS").length}
+                  </div>
+                </div>
+                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5">
+                  <div className="text-[11px] text-rose-600 dark:text-rose-400">VPN / Proxy Flagged</div>
+                  <div className="text-lg font-bold text-rose-700 dark:text-rose-300 mt-0.5">
+                    {activityLogs.filter((l) => l.vpn_detected).length + blockedIps.filter((b) => b.vpn_detected).length}
+                  </div>
+                </div>
+                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5">
+                  <div className="text-[11px] text-amber-600 dark:text-amber-400">Blocked Hackers (Active)</div>
+                  <div className="text-lg font-bold text-amber-700 dark:text-amber-300 mt-0.5">{blockedIps.length}</div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {[
+                  { id: "all", label: `All Logs (${activityLogs.length})` },
+                  { id: "gps", label: `GPS Verified (${activityLogs.filter((l) => l.location_source === "GPS").length})` },
+                  { id: "vpn", label: `VPN / Proxy (${activityLogs.filter((l) => l.vpn_detected).length})` },
+                  { id: "failed", label: `Failed / Blocked (${activityLogs.filter((l) => l.status !== "success").length})` },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    onClick={() => {
+                      setActivityFilter(f.id);
+                      setActivityLogPage(1);
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                      activityFilter === f.id
+                        ? "bg-blue-600 text-white border-blue-600"
+                        : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800"
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
               </div>
 
               <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
@@ -5648,9 +5747,9 @@ export default function AdminDashboard() {
                               <div className="text-slate-700 dark:text-slate-200 mt-0.5 truncate" title={log.location_label || ""}>
                                 {log.location_label || "—"}
                               </div>
-                              {log.vpn_detected && log.ip_location && log.location_source === "GPS" && (
+                              {log.vpn_detected && log.ip_location && log.location_source !== "IP" && (
                                 <div className="text-[10px] text-rose-500 dark:text-rose-400 truncate" title={log.ip_location}>
-                                  IP: {log.ip_location}
+                                  VPN IP: {log.ip_location}
                                 </div>
                               )}
                               {log.device_timezone && (
@@ -5674,7 +5773,7 @@ export default function AdminDashboard() {
                     </tbody>
                   </table>
                 </div>
-                {activityLogs.length > 0 && (
+                {filteredActivityLogs.length > 0 && (
                   <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
                     <div>
                       Showing{" "}
@@ -5683,11 +5782,11 @@ export default function AdminDashboard() {
                       </span>
                       –
                       <span className="font-semibold text-slate-700 dark:text-slate-200">
-                        {Math.min(safeActivityLogPage * activityLogPageSize, activityLogs.length)}
+                        {Math.min(safeActivityLogPage * activityLogPageSize, filteredActivityLogs.length)}
                       </span>{" "}
                       of{" "}
                       <span className="font-semibold text-slate-700 dark:text-slate-200">
-                        {activityLogs.length}
+                        {filteredActivityLogs.length}
                       </span>{" "}
                       logs
                     </div>
@@ -5727,6 +5826,113 @@ export default function AdminDashboard() {
                     </div>
                   </div>
                 )}
+              </div>
+
+              {/* Blocked Hackers & Attack Locations Table */}
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+                <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                      🚫 Blocked Attackers &amp; Threat Locations ({blockedIps.length})
+                    </h3>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Honeypots, exploit scanners, 404 brute-force, JWT tampering, and mass-delete attempts auto-banned by Active Firewall.
+                    </p>
+                  </div>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        <th className="py-3 px-4 font-semibold">Attacker IP</th>
+                        <th className="py-3 px-4 font-semibold">Reason &amp; Path Probed</th>
+                        <th className="py-3 px-4 font-semibold">Location &amp; VPN / ISP</th>
+                        <th className="py-3 px-4 font-semibold">Hits</th>
+                        <th className="py-3 px-4 font-semibold">Expires</th>
+                        <th className="py-3 px-4 font-semibold text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                      {loadingBlockedIps && blockedIps.length === 0 ? (
+                        <TableSkeletonRows rows={3} columns={6} />
+                      ) : blockedIps.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="py-8 text-center text-slate-400">
+                            No active blocked attacker IPs right now.
+                          </td>
+                        </tr>
+                      ) : (
+                        blockedIps.map((b) => (
+                          <tr key={b.ip_address} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                            <td className="py-3 px-4 font-mono text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                              {b.ip_address}
+                            </td>
+                            <td className="py-3 px-4 text-[11px] max-w-[260px]">
+                              <div className="font-semibold text-slate-800 dark:text-slate-100 truncate" title={b.reason}>
+                                {b.reason}
+                              </div>
+                              <div className="text-slate-500 dark:text-slate-400 font-mono truncate" title={b.path_probed || ""}>
+                                {b.path_probed || "—"}
+                              </div>
+                            </td>
+                            <td className="py-3 px-4 text-[11px] max-w-[260px]">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {b.vpn_detected ? (
+                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">
+                                    VPN / Hosting
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                                    IP Geo
+                                  </span>
+                                )}
+                                {b.maps_url && (
+                                  <a
+                                    href={b.maps_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-blue-600 dark:text-blue-400 hover:underline font-semibold"
+                                  >
+                                    Map ↗
+                                  </a>
+                                )}
+                              </div>
+                              <div className="text-slate-700 dark:text-slate-200 mt-0.5 truncate" title={b.ip_location || ""}>
+                                {b.ip_location || "—"}
+                              </div>
+                              {b.isp && (
+                                <div className="text-[10px] text-slate-400 truncate" title={b.isp}>
+                                  {b.isp}
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-3 px-4 font-semibold text-slate-700 dark:text-slate-200">
+                              {b.hit_count || 1}
+                            </td>
+                            <td className="py-3 px-4 text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                              {b.blocked_until
+                                ? new Date(
+                                    /Z|[+-]\d{2}:?\d{2}$/.test(String(b.blocked_until))
+                                      ? b.blocked_until
+                                      : `${b.blocked_until}Z`
+                                  ).toLocaleString()
+                                : "—"}
+                            </td>
+                            <td className="py-3 px-4 text-right">
+                              <button
+                                onClick={() => handleUnbanIp(b.ip_address)}
+                                disabled={unbanningIp === b.ip_address}
+                                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-semibold"
+                              >
+                                {unbanningIp === b.ip_address ? "..." : "Unban"}
+                              </button>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           )}
