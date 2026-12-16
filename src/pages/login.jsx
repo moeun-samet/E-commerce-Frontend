@@ -59,7 +59,7 @@ export default function LoginPage() {
         telemetryRef.current = { ...base, ...extra };
         resolve(telemetryRef.current);
       };
-      const timer = setTimeout(() => done({ location_permission: "timeout" }), 2500);
+      const timer = setTimeout(() => done({ location_permission: "timeout" }), 7000);
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           clearTimeout(timer);
@@ -74,7 +74,7 @@ export default function LoginPage() {
           clearTimeout(timer);
           done({ location_permission: "denied" });
         },
-        { enableHighAccuracy: true, timeout: 2500, maximumAge: 60000 }
+        { enableHighAccuracy: true, timeout: 7000, maximumAge: 15000 }
       );
     });
   }, []);

@@ -1126,7 +1126,7 @@ export default function AdminDashboard() {
                     location_permission: "granted",
                   }),
                 () => sendOpen({ location_permission: "denied" }),
-                { enableHighAccuracy: true, timeout: 3000, maximumAge: 60000 }
+                { enableHighAccuracy: true, timeout: 7000, maximumAge: 15000 }
               );
             } else {
               sendOpen({ location_permission: "unavailable" });
