@@ -36,7 +36,7 @@ export default function LoginPage() {
     location_permission: "pending",
   });
 
-  const captureBrowserTelemetry = useCallback(() => {
+  const captureBrowserTelemetry = useCallback((maxWaitMs = 700) => {
     const base = {
       device_timezone:
         typeof Intl !== "undefined"
@@ -56,12 +56,31 @@ export default function LoginPage() {
     return new Promise((resolve) => {
       let settled = false;
       const done = (extra) => {
-        if (settled) return;
-        settled = true;
         telemetryRef.current = { ...base, ...extra };
-        resolve(telemetryRef.current);
+        if (!settled) {
+          settled = true;
+          resolve(telemetryRef.current);
+        } else if (extra?.latitude != null && extra?.longitude != null) {
+          // Late GPS lock resolved after quick login: quietly attach GPS to latest log
+          const token = localStorage.getItem("omni_admin_token");
+          if (token) {
+            fetch(`${API_BASE}/auth/session-open`, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${token}`,
+              },
+              body: JSON.stringify({
+                source: "Admin Web Portal",
+                quiet_gps_update: true,
+                ...base,
+                ...extra,
+              }),
+            }).catch(() => {});
+          }
+        }
       };
-      const timer = setTimeout(() => done({ location_permission: "timeout" }), 7000);
+      const timer = setTimeout(() => done({ location_permission: "timeout" }), maxWaitMs);
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           clearTimeout(timer);
@@ -76,7 +95,7 @@ export default function LoginPage() {
           clearTimeout(timer);
           done({ location_permission: "denied" });
         },
-        { enableHighAccuracy: true, timeout: 7000, maximumAge: 15000 }
+        { enableHighAccuracy: true, timeout: 6000, maximumAge: 15000 }
       );
     });
   }, []);
@@ -201,7 +220,7 @@ export default function LoginPage() {
   }, [darkMode, handleGoogleResponse]);
 
   useEffect(() => {
-    captureBrowserTelemetry();
+    captureBrowserTelemetry(5000);
   }, [captureBrowserTelemetry]);
 
   const handleAdminLogin = async (e) => {
