@@ -1086,6 +1086,20 @@ export default function AdminDashboard() {
     currency_symbol: "$",
   });
 
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("omni_store_settings");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === "object") {
+          setStoreSettings((prev) => ({ ...prev, ...parsed }));
+        }
+      }
+    } catch {
+      // ignore corrupted localStorage value
+    }
+  }, []);
+
   // =======================
   // PRODUCTS STATE
   // =======================
@@ -2161,7 +2175,25 @@ export default function AdminDashboard() {
   // ============================================
   const handleSaveStoreSettings = (e) => {
     e.preventDefault();
-    localStorage.setItem("omni_store_settings", JSON.stringify(storeSettings));
+    const parseNonNegativeFloat = (val, fallback) => {
+      if (val === "" || val === null || val === undefined) return fallback;
+      const num = parseFloat(val);
+      return Number.isFinite(num) && num >= 0 ? num : fallback;
+    };
+    const parsePositiveInt = (val, fallback) => {
+      if (val === "" || val === null || val === undefined) return fallback;
+      const num = parseInt(val, 10);
+      return Number.isFinite(num) && num > 0 ? num : fallback;
+    };
+    const normalized = {
+      ...storeSettings,
+      exchange_rate_khr: parsePositiveInt(storeSettings.exchange_rate_khr, 4100),
+      default_delivery_fee: parseNonNegativeFloat(storeSettings.default_delivery_fee, 0),
+      free_delivery_threshold: parseNonNegativeFloat(storeSettings.free_delivery_threshold, 0),
+      tax_vat_percent: parseNonNegativeFloat(storeSettings.tax_vat_percent, 0),
+    };
+    setStoreSettings(normalized);
+    localStorage.setItem("omni_store_settings", JSON.stringify(normalized));
     showToast("Store settings saved successfully!", "success");
   };
 
@@ -2200,9 +2232,13 @@ export default function AdminDashboard() {
   const posTotals = useMemo(() => {
     const subtotal = posCart.reduce((sum, it) => sum + it.price * it.quantity, 0);
     const discount = (subtotal * posDiscountPercent) / 100;
-    const deliveryFee = posOrderType === "DELIVERY" ? storeSettings.default_delivery_fee : 0;
+    const rawDeliveryFee = Number(storeSettings.default_delivery_fee);
+    const safeDeliveryFee = Number.isFinite(rawDeliveryFee) && rawDeliveryFee >= 0 ? rawDeliveryFee : 0;
+    const rawExchangeRate = Number(storeSettings.exchange_rate_khr);
+    const safeExchangeRate = Number.isFinite(rawExchangeRate) && rawExchangeRate > 0 ? rawExchangeRate : 4100;
+    const deliveryFee = posOrderType === "DELIVERY" ? safeDeliveryFee : 0;
     const grandTotalUsd = Math.max(0, subtotal - discount + deliveryFee);
-    const grandTotalKhr = Math.round(grandTotalUsd * storeSettings.exchange_rate_khr);
+    const grandTotalKhr = Math.round(grandTotalUsd * safeExchangeRate);
 
     return {
       subtotal,
@@ -5081,9 +5117,16 @@ export default function AdminDashboard() {
                         Exchange Rate (USD to KHR ៛)
                       </label>
                       <input
-                        type="number"
+                        type="text"
+                        inputMode="numeric"
                         value={storeSettings.exchange_rate_khr}
-                        onChange={(e) => setStoreSettings({ ...storeSettings, exchange_rate_khr: parseInt(e.target.value) || 4100 })}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          if (/^\d*$/.test(raw)) {
+                            setStoreSettings({ ...storeSettings, exchange_rate_khr: raw });
+                          }
+                        }}
+                        placeholder="4100"
                         className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-mono font-bold"
                       />
                     </div>
@@ -5095,10 +5138,16 @@ export default function AdminDashboard() {
                         Default Delivery Fee ($)
                       </label>
                       <input
-                        type="number"
-                        step="0.1"
+                        type="text"
+                        inputMode="decimal"
                         value={storeSettings.default_delivery_fee}
-                        onChange={(e) => setStoreSettings({ ...storeSettings, default_delivery_fee: parseFloat(e.target.value) || 1.5 })}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          if (/^\d*\.?\d*$/.test(raw)) {
+                            setStoreSettings({ ...storeSettings, default_delivery_fee: raw });
+                          }
+                        }}
+                        placeholder="0.00"
                         className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
                       />
                     </div>
@@ -5107,9 +5156,16 @@ export default function AdminDashboard() {
                         Free Delivery Over ($)
                       </label>
                       <input
-                        type="number"
+                        type="text"
+                        inputMode="decimal"
                         value={storeSettings.free_delivery_threshold}
-                        onChange={(e) => setStoreSettings({ ...storeSettings, free_delivery_threshold: parseFloat(e.target.value) || 25 })}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          if (/^\d*\.?\d*$/.test(raw)) {
+                            setStoreSettings({ ...storeSettings, free_delivery_threshold: raw });
+                          }
+                        }}
+                        placeholder="0.00"
                         className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
                       />
                     </div>
@@ -5118,9 +5174,16 @@ export default function AdminDashboard() {
                         Tax (VAT %)
                       </label>
                       <input
-                        type="number"
+                        type="text"
+                        inputMode="decimal"
                         value={storeSettings.tax_vat_percent}
-                        onChange={(e) => setStoreSettings({ ...storeSettings, tax_vat_percent: parseInt(e.target.value) || 10 })}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          if (/^\d*\.?\d*$/.test(raw)) {
+                            setStoreSettings({ ...storeSettings, tax_vat_percent: raw });
+                          }
+                        }}
+                        placeholder="0"
                         className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
                       />
                     </div>
