@@ -632,7 +632,16 @@ export default function AdminDashboard() {
     }
   };
 
+  const isVaultDeleteLocked = Boolean(securitySettings.auto_reload_deleted_data);
+
+  useEffect(() => {
+    if (isVaultDeleteLocked && selectedBackupIds.length > 0) {
+      setSelectedBackupIds([]);
+    }
+  }, [isVaultDeleteLocked, selectedBackupIds.length]);
+
   const toggleBackupSelection = (backupId) => {
+    if (isVaultDeleteLocked) return;
     setSelectedBackupIds((prev) =>
       prev.includes(backupId)
         ? prev.filter((id) => id !== backupId)
@@ -641,10 +650,12 @@ export default function AdminDashboard() {
   };
 
   const allBackupsOnPageSelected =
+    !isVaultDeleteLocked &&
     deletedBackups.length > 0 &&
     deletedBackups.every((item) => selectedBackupIds.includes(item.id));
 
   const toggleSelectAllBackupsOnPage = () => {
+    if (isVaultDeleteLocked) return;
     const pageIds = deletedBackups.map((item) => item.id);
     if (allBackupsOnPageSelected) {
       setSelectedBackupIds((prev) => prev.filter((id) => !pageIds.includes(id)));
@@ -654,6 +665,13 @@ export default function AdminDashboard() {
   };
 
   const handleDeleteSingleBackup = async (backupId, label) => {
+    if (isVaultDeleteLocked) {
+      showToast(
+        "Auto-Reload Guard កំពុងបើក! សូមបិទមុខងារ Auto-Reload និងចុច Save Security Settings ជាមុនសិន ទើបអាចលុបបាន។",
+        "error"
+      );
+      return;
+    }
     if (
       !window.confirm(
         `តើអ្នកពិតជាចង់លុបទិន្នន័យ Backup "${label || `#${backupId}`}" ចោលជារៀងរហូតមែនទេ?`
@@ -689,6 +707,13 @@ export default function AdminDashboard() {
   };
 
   const handleDeleteSelectedBackups = async () => {
+    if (isVaultDeleteLocked) {
+      showToast(
+        "Auto-Reload Guard កំពុងបើក! សូមបិទមុខងារ Auto-Reload និងចុច Save Security Settings ជាមុនសិន ទើបអាចលុបបាន។",
+        "error"
+      );
+      return;
+    }
     if (selectedBackupIds.length === 0) return;
     if (
       !window.confirm(
@@ -729,6 +754,13 @@ export default function AdminDashboard() {
   };
 
   const handleClearAllBackups = async () => {
+    if (isVaultDeleteLocked) {
+      showToast(
+        "Auto-Reload Guard កំពុងបើក! សូមបិទមុខងារ Auto-Reload និងចុច Save Security Settings ជាមុនសិន ទើបអាចលុបបាន។",
+        "error"
+      );
+      return;
+    }
     if (backupTotalItems === 0) return;
     if (
       !window.confirm(
@@ -5758,11 +5790,11 @@ export default function AdminDashboard() {
                             </span>
                           </button>
                         )}
-                        {selectedBackupIds.length > 0 && (
+                        {selectedBackupIds.length > 0 && !isVaultDeleteLocked && (
                           <button
                             type="button"
                             onClick={handleDeleteSelectedBackups}
-                            disabled={deletingSelectedBackups || clearingAllBackups}
+                            disabled={deletingSelectedBackups || clearingAllBackups || isVaultDeleteLocked}
                             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold shadow-sm transition disabled:opacity-50"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -5777,8 +5809,15 @@ export default function AdminDashboard() {
                           <button
                             type="button"
                             onClick={handleClearAllBackups}
-                            disabled={clearingAllBackups || deletingSelectedBackups}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/70 font-semibold transition disabled:opacity-50"
+                            disabled={
+                              clearingAllBackups || deletingSelectedBackups || isVaultDeleteLocked
+                            }
+                            title={
+                              isVaultDeleteLocked
+                                ? "បិទ Auto-Reload និងចុច Save ជាមុនសិន ទើបអាចលុបបាន"
+                                : "Delete all backups permanently"
+                            }
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/70 font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                             <span>
@@ -5788,6 +5827,15 @@ export default function AdminDashboard() {
                         )}
                       </div>
                     </div>
+
+                    {isVaultDeleteLocked && (
+                      <div className="px-3.5 py-2.5 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 text-[11px] font-semibold flex items-center gap-2">
+                        <ShieldCheck className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                        <span>
+                          Auto-Reload Guard កំពុងបើក — មិនអាចលុបទិន្នន័យ Backup បានទេ លុះត្រាតែបិទ Auto-Reload Deleted Data និងចុច Save Security Settings ជាមុនសិន។
+                        </span>
+                      </div>
+                    )}
 
                     <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
                       <div className="overflow-x-auto">
@@ -5799,9 +5847,9 @@ export default function AdminDashboard() {
                                   type="checkbox"
                                   checked={allBackupsOnPageSelected}
                                   onChange={toggleSelectAllBackupsOnPage}
-                                  disabled={deletedBackups.length === 0}
+                                  disabled={deletedBackups.length === 0 || isVaultDeleteLocked}
                                   aria-label="Select all backups on this page"
-                                  className="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer disabled:opacity-40"
+                                  className="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                 />
                               </th>
                               <th className="py-2.5 px-3">Type</th>
@@ -5834,8 +5882,9 @@ export default function AdminDashboard() {
                                         type="checkbox"
                                         checked={isSelected}
                                         onChange={() => toggleBackupSelection(item.id)}
+                                        disabled={isVaultDeleteLocked}
                                         aria-label={`Select backup ${item.entity_label}`}
-                                        className="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                                        className="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                       />
                                     </td>
                                     <td className="py-2.5 px-3 font-mono font-bold uppercase text-[10px] text-blue-600 dark:text-blue-400">
@@ -5884,10 +5933,15 @@ export default function AdminDashboard() {
                                           disabled={
                                             deletingBackupId === item.id ||
                                             restoringBackupId === item.id ||
-                                            clearingAllBackups
+                                            clearingAllBackups ||
+                                            isVaultDeleteLocked
                                           }
-                                          title="Delete backup permanently"
-                                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/70 text-[11px] font-semibold transition disabled:opacity-50"
+                                          title={
+                                            isVaultDeleteLocked
+                                              ? "បិទ Auto-Reload និងចុច Save ជាមុនសិន ទើបអាចលុបបាន"
+                                              : "Delete backup permanently"
+                                          }
+                                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/70 text-[11px] font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed"
                                         >
                                           <Trash2 className="w-3 h-3" />
                                           <span>
