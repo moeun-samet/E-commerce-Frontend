@@ -345,6 +345,14 @@ export default function AdminDashboard() {
   const [loadingBackups, setLoadingBackups] = useState(false);
   const [restoringBackupId, setRestoringBackupId] = useState(null);
   const [restoringAllBackups, setRestoringAllBackups] = useState(false);
+  const [selectedBackupIds, setSelectedBackupIds] = useState([]);
+  const [backupPage, setBackupPage] = useState(1);
+  const [backupPageSize, setBackupPageSize] = useState(10);
+  const [backupTotalItems, setBackupTotalItems] = useState(0);
+  const [backupTotalPages, setBackupTotalPages] = useState(1);
+  const [deletingBackupId, setDeletingBackupId] = useState(null);
+  const [deletingSelectedBackups, setDeletingSelectedBackups] = useState(false);
+  const [clearingAllBackups, setClearingAllBackups] = useState(false);
 
   const handlePullFromSheet = async () => {
     const token = localStorage.getItem("omni_admin_token");
@@ -468,32 +476,68 @@ export default function AdminDashboard() {
     }
   }, [currentUser?.role]);
 
-  const fetchDeletedBackups = useCallback(async () => {
-    const token = localStorage.getItem("omni_admin_token");
-    if (!token || currentUser?.role !== "admin") return;
-    setLoadingBackups(true);
-    try {
-      const res = await fetch(`${API_BASE}/security-settings/backups?limit=50`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setDeletedBackups(Array.isArray(data) ? data : []);
+  const fetchDeletedBackups = useCallback(
+    async (targetPage, targetPageSize) => {
+      const token = localStorage.getItem("omni_admin_token");
+      if (!token || currentUser?.role !== "admin") return;
+      const pageNum = typeof targetPage === "number" ? targetPage : backupPage;
+      const sizeNum = typeof targetPageSize === "number" ? targetPageSize : backupPageSize;
+      setLoadingBackups(true);
+      try {
+        const res = await fetch(
+          `${API_BASE}/security-settings/backups?page=${pageNum}&page_size=${sizeNum}`,
+          {
+            headers: { Authorization: `Bearer ${token}` },
+          }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data)) {
+            const total = data.length;
+            const totalPages = Math.max(1, Math.ceil(total / sizeNum));
+            const safePage = Math.max(1, Math.min(pageNum, totalPages));
+            const start = (safePage - 1) * sizeNum;
+            const slice = data.slice(start, start + sizeNum);
+            setDeletedBackups(slice);
+            setBackupTotalItems(total);
+            setBackupTotalPages(totalPages);
+            if (safePage !== backupPage) setBackupPage(safePage);
+            setSelectedBackupIds((prev) =>
+              prev.filter((id) => slice.some((item) => item.id === id))
+            );
+          } else {
+            const items = Array.isArray(data.items) ? data.items : [];
+            const nextPage = Math.max(1, Number(data.page) || 1);
+            setDeletedBackups(items);
+            setBackupTotalItems(Number(data.total) || 0);
+            setBackupTotalPages(Math.max(1, Number(data.total_pages) || 1));
+            if (nextPage !== backupPage) setBackupPage(nextPage);
+            setSelectedBackupIds((prev) =>
+              prev.filter((id) => items.some((item) => item.id === id))
+            );
+          }
+        }
+      } catch (err) {
+        console.error("Failed to fetch deleted backups:", err);
+      } finally {
+        setLoadingBackups(false);
       }
-    } catch (err) {
-      console.error("Failed to fetch deleted backups:", err);
-    } finally {
-      setLoadingBackups(false);
-    }
-  }, [currentUser?.role]);
+    },
+    [currentUser?.role, backupPage, backupPageSize]
+  );
 
   useEffect(() => {
     if (activeTab === "store_settings" && currentUser?.role === "admin") {
       fetchStorageSettings();
       fetchSecuritySettings();
-      fetchDeletedBackups();
     }
-  }, [activeTab, currentUser?.role, fetchStorageSettings, fetchSecuritySettings, fetchDeletedBackups]);
+  }, [activeTab, currentUser?.role, fetchStorageSettings, fetchSecuritySettings]);
+
+  useEffect(() => {
+    if (activeTab === "store_settings" && currentUser?.role === "admin") {
+      fetchDeletedBackups(backupPage, backupPageSize);
+    }
+  }, [activeTab, currentUser?.role, backupPage, backupPageSize, fetchDeletedBackups]);
 
   const handleSaveSecuritySettings = async (e) => {
     e.preventDefault();
@@ -544,7 +588,7 @@ export default function AdminDashboard() {
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setSecuritySettings((prev) => ({ ...prev, ...data, telegram_bot_token: "" }));
-        fetchDeletedBackups();
+        fetchDeletedBackups(backupPage, backupPageSize);
         fetchDashboardData();
         showToast(
           `បាន Reload ទិន្នន័យ "${data.restored_item?.entity_label || ""}" មកវិញដោយជោគជ័យ!`,
@@ -572,7 +616,7 @@ export default function AdminDashboard() {
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setSecuritySettings((prev) => ({ ...prev, ...data, telegram_bot_token: "" }));
-        fetchDeletedBackups();
+        fetchDeletedBackups(backupPage, backupPageSize);
         fetchDashboardData();
         showToast(
           `បាន Reload ទិន្នន័យចំនួន ${data.restored_count ?? 0} មុខត្រឡប់មកវិញទាំងអស់!`,
@@ -585,6 +629,139 @@ export default function AdminDashboard() {
       showToast("Network error restoring backups", "error");
     } finally {
       setRestoringAllBackups(false);
+    }
+  };
+
+  const toggleBackupSelection = (backupId) => {
+    setSelectedBackupIds((prev) =>
+      prev.includes(backupId)
+        ? prev.filter((id) => id !== backupId)
+        : [...prev, backupId]
+    );
+  };
+
+  const allBackupsOnPageSelected =
+    deletedBackups.length > 0 &&
+    deletedBackups.every((item) => selectedBackupIds.includes(item.id));
+
+  const toggleSelectAllBackupsOnPage = () => {
+    const pageIds = deletedBackups.map((item) => item.id);
+    if (allBackupsOnPageSelected) {
+      setSelectedBackupIds((prev) => prev.filter((id) => !pageIds.includes(id)));
+    } else {
+      setSelectedBackupIds((prev) => Array.from(new Set([...prev, ...pageIds])));
+    }
+  };
+
+  const handleDeleteSingleBackup = async (backupId, label) => {
+    if (
+      !window.confirm(
+        `តើអ្នកពិតជាចង់លុបទិន្នន័យ Backup "${label || `#${backupId}`}" ចោលជារៀងរហូតមែនទេ?`
+      )
+    ) {
+      return;
+    }
+    const token = localStorage.getItem("omni_admin_token");
+    if (!token) return;
+    setDeletingBackupId(backupId);
+    try {
+      const res = await fetch(`${API_BASE}/security-settings/backups/${backupId}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setSecuritySettings((prev) => ({ ...prev, ...data, telegram_bot_token: "" }));
+        setSelectedBackupIds((prev) => prev.filter((id) => id !== backupId));
+        fetchDeletedBackups(backupPage, backupPageSize);
+        showToast(
+          `បានលុប Backup "${label || `#${backupId}`}" ជារៀងរហូតរួចរាល់!`,
+          "success"
+        );
+      } else {
+        showToast(data.detail || "Failed to delete backup", "error");
+      }
+    } catch {
+      showToast("Network error deleting backup", "error");
+    } finally {
+      setDeletingBackupId(null);
+    }
+  };
+
+  const handleDeleteSelectedBackups = async () => {
+    if (selectedBackupIds.length === 0) return;
+    if (
+      !window.confirm(
+        `តើអ្នកពិតជាចង់លុបទិន្នន័យ Backup ចំនួន ${selectedBackupIds.length} មុខដែលបានជ្រើសរើសចោលជារៀងរហូតមែនទេ?`
+      )
+    ) {
+      return;
+    }
+    const token = localStorage.getItem("omni_admin_token");
+    if (!token) return;
+    setDeletingSelectedBackups(true);
+    try {
+      const res = await fetch(`${API_BASE}/security-settings/backups/delete-selected`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ ids: selectedBackupIds }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setSecuritySettings((prev) => ({ ...prev, ...data, telegram_bot_token: "" }));
+        setSelectedBackupIds([]);
+        fetchDeletedBackups(backupPage, backupPageSize);
+        showToast(
+          `បានលុប Backup ចំនួន ${data.deleted_count ?? selectedBackupIds.length} មុខចោលជារៀងរហូតរួចរាល់!`,
+          "success"
+        );
+      } else {
+        showToast(data.detail || "Failed to delete selected backups", "error");
+      }
+    } catch {
+      showToast("Network error deleting selected backups", "error");
+    } finally {
+      setDeletingSelectedBackups(false);
+    }
+  };
+
+  const handleClearAllBackups = async () => {
+    if (backupTotalItems === 0) return;
+    if (
+      !window.confirm(
+        `តើអ្នកពិតជាចង់លុបទិន្នន័យ Backup ទាំងអស់ (${backupTotalItems} មុខ) ចេញពី Data Recovery Vault ជារៀងរហូតមែនទេ?`
+      )
+    ) {
+      return;
+    }
+    const token = localStorage.getItem("omni_admin_token");
+    if (!token) return;
+    setClearingAllBackups(true);
+    try {
+      const res = await fetch(`${API_BASE}/security-settings/backups/clear`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setSecuritySettings((prev) => ({ ...prev, ...data, telegram_bot_token: "" }));
+        setSelectedBackupIds([]);
+        setBackupPage(1);
+        fetchDeletedBackups(1, backupPageSize);
+        showToast(
+          `បានលុប Backup ទាំងអស់ចំនួន ${data.deleted_count ?? 0} មុខរួចរាល់!`,
+          "success"
+        );
+      } else {
+        showToast(data.detail || "Failed to clear recovery vault", "error");
+      }
+    } catch {
+      showToast("Network error clearing recovery vault", "error");
+    } finally {
+      setClearingAllBackups(false);
     }
   };
 
@@ -5478,23 +5655,28 @@ export default function AdminDashboard() {
                   <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <h4 className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                        <h4 className="font-bold text-slate-900 dark:text-white flex flex-wrap items-center gap-2">
                           <span>Data Recovery Vault (Reload Deleted Data)</span>
                           {securitySettings.pending_backups > 0 && (
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
                               {securitySettings.pending_backups} recoverable
                             </span>
                           )}
+                          {backupTotalItems > 0 && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                              {backupTotalItems} total
+                            </span>
+                          )}
                         </h4>
                         <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                          Every deleted Product, Category, Branch, or User is backed up automatically so you can reload it back anytime.
+                          Every deleted Product, Category, Branch, or User is backed up automatically so you can reload or permanently clean it anytime.
                         </p>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
-                          onClick={fetchDeletedBackups}
+                          onClick={() => fetchDeletedBackups(backupPage, backupPageSize)}
                           disabled={loadingBackups}
                           className="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold transition"
                         >
@@ -5504,8 +5686,8 @@ export default function AdminDashboard() {
                           <button
                             type="button"
                             onClick={handleRestoreAllBackups}
-                            disabled={restoringAllBackups}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-sm transition"
+                            disabled={restoringAllBackups || clearingAllBackups}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-sm transition disabled:opacity-50"
                           >
                             <RefreshCw className={`w-3.5 h-3.5 ${restoringAllBackups ? "animate-spin" : ""}`} />
                             <span>
@@ -5513,71 +5695,167 @@ export default function AdminDashboard() {
                             </span>
                           </button>
                         )}
+                        {selectedBackupIds.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={handleDeleteSelectedBackups}
+                            disabled={deletingSelectedBackups || clearingAllBackups}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold shadow-sm transition disabled:opacity-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>
+                              {deletingSelectedBackups
+                                ? "Deleting..."
+                                : `Delete Selected (${selectedBackupIds.length})`}
+                            </span>
+                          </button>
+                        )}
+                        {backupTotalItems > 0 && (
+                          <button
+                            type="button"
+                            onClick={handleClearAllBackups}
+                            disabled={clearingAllBackups || deletingSelectedBackups}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/70 font-semibold transition disabled:opacity-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>
+                              {clearingAllBackups ? "Deleting All..." : "Delete All"}
+                            </span>
+                          </button>
+                        )}
                       </div>
                     </div>
 
-                    <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
-                      <table className="w-full text-left border-collapse">
-                        <thead>
-                          <tr className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase tracking-wider text-slate-500">
-                            <th className="py-2.5 px-3">Type</th>
-                            <th className="py-2.5 px-3">Item / Account</th>
-                            <th className="py-2.5 px-3">Deleted By</th>
-                            <th className="py-2.5 px-3">Time</th>
-                            <th className="py-2.5 px-3">Status</th>
-                            <th className="py-2.5 px-3 text-right">Action</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                          {deletedBackups.length === 0 ? (
-                            <tr>
-                              <td colSpan={6} className="py-6 text-center text-slate-400">
-                                No deleted records in recovery vault yet.
-                              </td>
+                    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                          <thead>
+                            <tr className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase tracking-wider text-slate-500">
+                              <th className="py-2.5 px-3 w-10">
+                                <input
+                                  type="checkbox"
+                                  checked={allBackupsOnPageSelected}
+                                  onChange={toggleSelectAllBackupsOnPage}
+                                  disabled={deletedBackups.length === 0}
+                                  aria-label="Select all backups on this page"
+                                  className="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer disabled:opacity-40"
+                                />
+                              </th>
+                              <th className="py-2.5 px-3">Type</th>
+                              <th className="py-2.5 px-3">Item / Account</th>
+                              <th className="py-2.5 px-3">Deleted By</th>
+                              <th className="py-2.5 px-3">Time</th>
+                              <th className="py-2.5 px-3">Status</th>
+                              <th className="py-2.5 px-3 text-right">Action</th>
                             </tr>
-                          ) : (
-                            deletedBackups.map((item) => (
-                              <tr key={item.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                                <td className="py-2.5 px-3 font-mono font-bold uppercase text-[10px] text-blue-600 dark:text-blue-400">
-                                  {item.entity_type}
-                                </td>
-                                <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-white">
-                                  {item.entity_label}
-                                </td>
-                                <td className="py-2.5 px-3 text-slate-500 dark:text-slate-400">
-                                  {item.deleted_by || "—"}
-                                </td>
-                                <td className="py-2.5 px-3 text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                                  {item.deleted_at ? new Date(item.deleted_at).toLocaleString() : "—"}
-                                </td>
-                                <td className="py-2.5 px-3">
-                                  {item.restored_at ? (
-                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                                      Reloaded
-                                    </span>
-                                  ) : (
-                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
-                                      Recoverable
-                                    </span>
-                                  )}
-                                </td>
-                                <td className="py-2.5 px-3 text-right">
-                                  {!item.restored_at && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleRestoreSingleBackup(item.id)}
-                                      disabled={restoringBackupId === item.id}
-                                      className="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold transition"
-                                    >
-                                      {restoringBackupId === item.id ? "Reloading..." : "Reload Back"}
-                                    </button>
-                                  )}
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                            {deletedBackups.length === 0 ? (
+                              <tr>
+                                <td colSpan={7} className="py-6 text-center text-slate-400">
+                                  No deleted records in recovery vault yet.
                                 </td>
                               </tr>
-                            ))
-                          )}
-                        </tbody>
-                      </table>
+                            ) : (
+                              deletedBackups.map((item) => {
+                                const isSelected = selectedBackupIds.includes(item.id);
+                                return (
+                                  <tr
+                                    key={item.id}
+                                    className={`hover:bg-slate-50/70 dark:hover:bg-slate-800/40 ${
+                                      isSelected ? "bg-rose-50/50 dark:bg-rose-950/20" : ""
+                                    }`}
+                                  >
+                                    <td className="py-2.5 px-3">
+                                      <input
+                                        type="checkbox"
+                                        checked={isSelected}
+                                        onChange={() => toggleBackupSelection(item.id)}
+                                        aria-label={`Select backup ${item.entity_label}`}
+                                        className="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                                      />
+                                    </td>
+                                    <td className="py-2.5 px-3 font-mono font-bold uppercase text-[10px] text-blue-600 dark:text-blue-400">
+                                      {item.entity_type}
+                                    </td>
+                                    <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-white">
+                                      {item.entity_label}
+                                    </td>
+                                    <td className="py-2.5 px-3 text-slate-500 dark:text-slate-400">
+                                      {item.deleted_by || "—"}
+                                    </td>
+                                    <td className="py-2.5 px-3 text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                                      {item.deleted_at ? new Date(item.deleted_at).toLocaleString() : "—"}
+                                    </td>
+                                    <td className="py-2.5 px-3">
+                                      {item.restored_at ? (
+                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                                          Reloaded
+                                        </span>
+                                      ) : (
+                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
+                                          Recoverable
+                                        </span>
+                                      )}
+                                    </td>
+                                    <td className="py-2.5 px-3 text-right">
+                                      <div className="inline-flex items-center justify-end gap-1.5">
+                                        {!item.restored_at && (
+                                          <button
+                                            type="button"
+                                            onClick={() => handleRestoreSingleBackup(item.id)}
+                                            disabled={
+                                              restoringBackupId === item.id ||
+                                              deletingBackupId === item.id
+                                            }
+                                            className="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold transition disabled:opacity-50"
+                                          >
+                                            {restoringBackupId === item.id ? "Reloading..." : "Reload Back"}
+                                          </button>
+                                        )}
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            handleDeleteSingleBackup(item.id, item.entity_label)
+                                          }
+                                          disabled={
+                                            deletingBackupId === item.id ||
+                                            restoringBackupId === item.id ||
+                                            clearingAllBackups
+                                          }
+                                          title="Delete backup permanently"
+                                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/70 text-[11px] font-semibold transition disabled:opacity-50"
+                                        >
+                                          <Trash2 className="w-3 h-3" />
+                                          <span>
+                                            {deletingBackupId === item.id ? "Deleting..." : "Delete"}
+                                          </span>
+                                        </button>
+                                      </div>
+                                    </td>
+                                  </tr>
+                                );
+                              })
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                      <PaginationBar
+                        page={backupPage}
+                        totalPages={backupTotalPages}
+                        pageSize={backupPageSize}
+                        totalItems={backupTotalItems}
+                        onPageChange={(nextPage) => {
+                          setSelectedBackupIds([]);
+                          setBackupPage(nextPage);
+                        }}
+                        onPageSizeChange={(nextSize) => {
+                          setSelectedBackupIds([]);
+                          setBackupPageSize(nextSize);
+                          setBackupPage(1);
+                        }}
+                        label="backups"
+                      />
                     </div>
                   </div>
                 </div>
